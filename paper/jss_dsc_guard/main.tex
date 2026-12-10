@@ -1,824 +1,1151 @@
-\documentclass[final,5p]{elsarticle}
+\documentclass[a4paper,fleqn]{cas-dc}
 
 \usepackage{amsmath}
 \usepackage{amssymb}
 \usepackage{graphicx}
 \usepackage{booktabs}
 \usepackage{array}
+\usepackage{tabularx}
 \usepackage{longtable}
 \usepackage{url}
+\makeatletter
+\g@addto@macro{\UrlBreaks}{%
+  \do\a\do\b\do\c\do\d\do\e\do\f\do\g\do\h\do\i\do\j\do\k\do\l\do\m%
+  \do\n\do\o\do\p\do\q\do\r\do\s\do\t\do\u\do\v\do\w\do\x\do\y\do\z}
+\makeatother
 \usepackage{xcolor}
 \usepackage{xspace}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
 \usepackage{listings}
-\usepackage[hidelinks]{hyperref}
-
-\journal{Journal of Systems and Software}
+\hypersetup{hidelinks}
 
 \newcommand{\tool}{DSC-Guard\xspace}
 \newcommand{\etal}{et al.}
 \newcommand{\code}[1]{\texttt{#1}}
+\definecolor{pipenormalfill}{RGB}{236,243,250}
+\definecolor{pipenormalborder}{RGB}{86,111,139}
+\definecolor{pipered}{RGB}{178,61,61}
+\definecolor{pipeclosurefill}{RGB}{250,243,218}
+\definecolor{pipeclosureborder}{RGB}{116,104,76}
+\definecolor{pipegray}{RGB}{88,96,105}
+\definecolor{codebg}{RGB}{248,249,251}
+\definecolor{codeframe}{RGB}{210,214,220}
+\definecolor{codekeyword}{RGB}{33,91,161}
+\definecolor{codecomment}{RGB}{92,118,92}
+\definecolor{codestring}{RGB}{140,70,70}
+
+\newsavebox{\rqanswerbox}
+\newenvironment{tcolorbox}[1][]{%
+  \par\smallskip\noindent
+  \setlength{\fboxsep}{6pt}%
+  \setlength{\fboxrule}{0.5pt}%
+  \begin{lrbox}{\rqanswerbox}%
+  \begin{minipage}{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}%
+}{%
+  \end{minipage}%
+  \end{lrbox}%
+  \fcolorbox{black}{gray!10}{\usebox{\rqanswerbox}}%
+  \par\smallskip
+}
+
+\lstdefinelanguage{Solidity}{
+  morekeywords={address,bool,bytes,contract,external,function,interface,int256,mapping,public,returns,uint80,uint256,view},
+  sensitive=true,
+  morecomment=[l]{//},
+  morecomment=[s]{/*}{*/},
+  morestring=[b]"
+}
+\lstdefinestyle{soliditysmall}{
+  language=Solidity,
+  basicstyle=\scriptsize\ttfamily,
+  keywordstyle=\color{codekeyword}\bfseries,
+  commentstyle=\color{codecomment}\itshape,
+  stringstyle=\color{codestring},
+  backgroundcolor=\color{codebg},
+  frame=single,
+  rulecolor=\color{codeframe},
+  framerule=0.35pt,
+  breaklines=true,
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false,
+  xleftmargin=2pt,
+  xrightmargin=2pt,
+  aboveskip=3pt,
+  belowskip=3pt
+}
 
 \begin{document}
+\let\WriteBookmarks\relax
+\def\floatpagepagefraction{1}
+\def\textpagefraction{.001}
 
-\begin{frontmatter}
+\shorttitle{Detecting Price-Oracle Consumption Failures}
+\shortauthors{Mo et al.}
 
-\title{Semantic Log Replay for Detecting Price-Oracle Consumption Failures in EVM Lending Protocols}
+\title[mode=title]{Detecting Price-Oracle Consumption Failures via Log-Based Runtime Verification}
 
-\author[inst1]{Anonymous Author(s)}
-\address[inst1]{Anonymous Institution}
+\author[sysu]{Yifan Mo}[orcid=0000-0001-9950-2008]
+
+\author[sysu]{Yuxin Su}
+
+\author[sysu]{Chen Liang}
+
+\author[sysu]{Zhuangbin Chen}
+
+\author[sysu]{Wuhui Chen}
+
+\author[sysu]{Peilin Zheng}
+\cormark[1]
+\ead{zhengpl3@mail2.sysu.edu.cn}
+
+\cortext[1]{Corresponding author.}
+\affiliation[sysu]{
+  organization={School of Software Engineering, Sun Yat-sen University},
+  city={Zhuhai},
+  postcode={519082},
+  country={China}
+}
 
 \begin{abstract}
-Price oracles are integration points between decentralized finance (DeFi) protocols and external market data.
-When a lending protocol consumes a price feed with the wrong asset identity, the wrong price-composition formula, or stale temporal semantics, the resulting software state can authorize borrowing or liquidation actions that violate the protocol's economic invariants.
-Existing oracle-analysis work has mainly studied transaction-level price manipulation or source-code-level feed misuse, while production incidents often leave their most reproducible evidence in contract logs.
-This paper presents \tool, a log-semantics replay approach for detecting price-oracle consumption failures in EVM lending protocols.
-\tool extracts log-related semantics from verified Solidity contracts with Slither, binds decoded logs to semantic roles such as oracle-boundary updates and lending impacts, and replays the resulting trace with K-style state-machine constraints for feed identity, price composition, and freshness handling.
+Decentralized Finance (DeFi) lending protocols use oracle prices to value collateral, set borrowing power, and trigger liquidation.
+This paper studies \emph{price-oracle consumption failures}: software-system failure patterns in which a lending protocol consumes a plausible oracle price through a developer-side misconfiguration or implementation fault.
+Unlike market-side price manipulation, the price source is not attacked; the consumer contract maps, transforms, or validates the price incorrectly.
+Such failures can inflate collateral value, distort liquidation decisions, and leave lending markets with bad debt and financial losses.
+Detecting them is difficult because evidence spans oracle-boundary updates and downstream lending actions, while raw receipt logs expose syntactic events rather than semantic roles or complete cross-contract paths.
 
-We deliberately narrow the scope from general decentralized-oracle attacks to a recurring software-engineering failure class: oracle-consumption failures in EVM lending systems.
-We evaluate \tool on six historical incidents across Ethereum, BNB Chain, Base, and Avalanche: Ploutos Money, Moonwell cbETH, Moonwell wrsETH, Blueberry, Venus LUNA, and Blizz LUNA.
-The evaluation uses 470 materialized positive semantic log records, 285 impact transactions, and 10,000 case-aware benign samples that share oracle, protocol, topic, or log-shape characteristics with the incidents.
-\tool detects all six incidents and all 285 impact transactions.
-At log granularity, it produces 431 incident warnings over 470 incident semantic records, yielding 91.70\% incident-log warning recall with a 95\% Wilson interval of 88.86\%--93.87\%.
-On 9,651 labelled benign samples, \tool produces no confirmed replayable attack false positives; 349 unresolved rows are excluded from the false-positive denominator.
-An ablation study shows that removing log-semantics binding eliminates replayable detection, while oracle-only and topic-only baselines either miss downstream impacts or flood the benign set with warnings.
-These results suggest that semantic log replay is a practical middle ground between raw transaction monitoring and complete EVM-level verification for a bounded but important class of DeFi software failures.
+To address this challenge, we present \tool, a log-based runtime verification approach that mines source-derived roles from verified Solidity contracts, binds decoded receipt logs to oracle-boundary and downstream-lending roles, and checks ordered event traces under an evidence-closure rule.
+From 137,051,738 oracle-scope logs across Ethereum, BSC, Base, and Avalanche, \tool surfaces 34 large-scale reports beyond 6 labelled incidents.
+Across the 6 labelled incidents and 34 large-scale reports, \tool associates 62,977 failure-related semantic logs with over \$26M in publicly reported or receipt-backed financial impact.
+On labelled incidents and incident-matched benign logs, \tool covers 91.70\% of complete labelled incident semantic-log traces.
+These results suggest that log-based runtime verification provides a practical middle ground between topic-level log monitoring and complete state-level verification for bounded DeFi software failures.
 \end{abstract}
 
-\begin{keyword}
-Smart contracts \sep log analysis \sep price oracles \sep DeFi lending \sep static analysis \sep semantic replay
-\end{keyword}
+\input{highlights.tex}
 
-\end{frontmatter}
+\begin{keywords}
+Decentralized Finance \sep Price Oracles \sep Runtime Verification
+\end{keywords}
+
+\maketitle
 
 \section{Introduction}
 
-Modern DeFi lending protocols are software systems whose correctness depends on external price-oracle integrations.
-A lending market typically maps each collateral asset to one or more oracle contracts, transforms returned oracle values into a normalized price, and uses the result to compute borrow capacity or liquidation eligibility.
-Failures in this integration can be catastrophic.
-If a stablecoin is bound to a Bitcoin price feed, an Ether placeholder is mapped to a wrapped-Bitcoin feed, a derivative-asset oracle omits a required composition term, or a protocol keeps accepting collateral after a feed becomes stale or hits a circuit-breaker bound, the protocol's state transitions remain valid EVM executions but violate the intended lending semantics.
+DeFi lending protocols are oracle-consuming software systems: they rely on external price oracles to value collateral, set borrowing power, and trigger liquidation~\cite{werner2021sokdefi,liu2021first,kaleem2021demystifying,zhao2022trustworthy}.
+Price-oracle consumption is the consumer-side process that maps each collateral asset to a feed, wrapper, or configured source, transforms the returned oracle value into a normalized price, checks whether the value is current enough to use, and then applies the accepted price to lending state.
+This consumer-side price path can fail even when the external feed itself reports a plausible market value.
+For example, in November 2025, the Moonwell wrsETH incident on Base involved an incorrect wrsETH price transformation that enabled borrowing against misvalued collateral, with a public bad-debt reference of about \$3.7M~\cite{moonwell2025wrseth}.
+The incident was not an instance of an attacker moving a market price; it arose because the lending protocol consumed plausible oracle inputs through an incorrect price path.
+When this path is misconfigured, transactions can remain valid on-chain while the protocol inflates collateral value, permits unsafe borrowing, distorts liquidation decisions, and leaves the market with bad debt and financial loss.
 
-Prior work has studied oracle manipulation, DeFi price attacks, and source-code detection of unexpected price feeds \cite{mo2023toward,wu2021defiranger,liu2021first,kaleem2021demystifying}.
-However, incident reconstruction in DeFi is often log-centric.
-Protocol teams, auditors, and researchers usually reconstruct a failure from event logs, transaction receipts, governance execution records, token-transfer logs, and lending events.
-Raw logs, however, are not enough.
-An ABI decoder can recover event names and arguments, but it does not explain whether a log records an oracle-boundary update, whether an address is an asset or a feed, whether a borrow uses stale collateral, or whether a user address is an attacker candidate.
-Conversely, full EVM semantics can be too expensive and too broad when the research question is a specific integration-level failure class.
+This paper studies \emph{price-oracle consumption failures in smart-contract lending protocols}: software-system failure patterns in which a lending protocol consumes a plausible oracle price through a developer-side misconfiguration or implementation fault.
+This category is distinct from market-side price manipulation studied in prior DeFi attack and detector work~\cite{qin2021attacking,zhou2022sokdefiattacks,wu2021defiranger,kong2023defitainter,zhong2025defiscope}.
+Price-manipulation work asks how attackers move or exploit market prices through swaps, liquidity changes, or transaction-level token flows; our focus is different: the external price source need not be attacked, while the consumer contract maps, transforms, or validates the price incorrectly.
+Following the standard software engineering distinction among fault, error, and failure~\cite{avizienis2004basic}, we model these failures as a propagation path over the consumer-side price path.
+A developer-side fault in asset binding, price transformation, or freshness checking creates an erroneous accepted price state; the error becomes a failure in our scope when it reaches lending behavior such as supply, borrow, or liquidation.
+We therefore exclude scenarios where the only relevant behavior is a flash-loan price movement, sandwiching, bridge-message failure, randomness oracle failure, or market-wide price discovery effect.
+This boundary gives the paper a precise failure model and an auditable evidence path.
 
-These observations lead to three design requirements for a log-centric oracle-consumption detector.
-First, the evaluation should span multiple failure modes rather than a single market-wide incident.
-Second, detection effectiveness should be measured against both positive incidents and hard benign logs, rather than only by counting anomalous logs inside known attacks.
-Third, the model should make explicit how multi-contract evidence, temporal order, and log incompleteness affect the soundness of replay-based detection.
-We therefore narrow the problem, strengthen the dataset, and make the claims precise.
-We study \emph{price-oracle consumption failures in EVM lending protocols}: historical incidents where a lending protocol consumes external oracle information with incorrect identity, transformation, or freshness semantics.
-This scope is narrower than all oracle attacks, but it covers multiple real incidents and admits reproducible log-driven evidence.
-Figure~\ref{fig:intro-oracle-scope-trend} shows that the corresponding oracle-scope activity on the active case chains has grown substantially over time.
-The broad index-level surface is large, so the local detector materializes only evidence-closed replay slices rather than downloading every remote log.
+The core detection challenge is reconstructing evidence across contracts.
+Prior work has studied DeFi systems and incidents~\cite{werner2021sokdefi,zhou2022sokdefiattacks}, oracle infrastructures and price-feed use~\cite{zhang2016town,liu2021first,kaleem2021demystifying,zhao2022trustworthy}, price-manipulation detection~\cite{wu2021defiranger,kong2023defitainter,zhong2025defiscope}, and source-code detection of unexpected price feeds~\cite{mo2023toward}.
+These directions are complementary, but they do not directly solve how to detect consumer-side oracle failures from public execution evidence.
+Transaction receipts and event logs provide reproducible evidence for DeFi incident reconstruction and log-based runtime verification~\cite{he2021survey,barringer2010eventlogs}.
+However, raw or decoded logs still expose observations rather than explanations: they do not identify semantic roles such as asset, feed, market, borrower, or liquidator, nor do they show whether oracle-boundary events and downstream lending actions belong to the same consumer-side price path.
+
+To address this challenge, we present \tool, a log-based runtime verification tool for price-oracle consumption failures.
+\tool treats receipt logs as source-backed event traces rather than isolated topics: it preserves provenance, binds logs to source-derived roles, carries ordered cross-contract state, and emits a failure report only when oracle-boundary evidence, downstream lending impact, actor consistency, temporal order, and a violated oracle-consumption constraint close over the same consumer-side path.
+We call this requirement evidence closure.
+At a high level, \tool first enriches historical receipt logs with contract and source context, then derives replay-relevant roles from verified Solidity contracts, binds decoded logs to oracle-boundary and lending-impact semantics, and checks the resulting ordered traces against the three failure categories studied in this paper.
+It is not a complete state verifier and does not claim to detect arbitrary oracle attacks; its purpose is to turn historical logs into source-backed evidence for Binding, Transformation, and Freshness failures.
+
+We evaluate \tool in two complementary settings.
+The labelled setting covers 6 manually validated incidents on Ethereum, BSC, Base, and Avalanche, together with incident-matched benign logs for testing whether \tool avoids normal oracle and lending activity.
+The large-scale setting covers the same blockchains from January 1, 2022 to May 12, 2026.
+It asks what the same evidence-closure pipeline surfaces beyond labelled incident reconstruction.
+Figure~\ref{fig:intro-oracle-scope-trend} shows the growing oracle-scope log surface that motivates this large-scale evaluation.
 
 \begin{figure}[t]
     \centering
     \includegraphics[width=\linewidth]{figures/intro_oracle_scope_trend.pdf}
-    \caption{Cumulative oracle-scope logs on the active case chains. The trend motivates a broad index-level search surface, while local replay remains limited to materialized evidence slices.}
+    \caption{Growth of oracle-scope logs.}
     \label{fig:intro-oracle-scope-trend}
 \end{figure}
 
-We present \tool, a semantic log replay tool for this scope.
-\tool first extracts log-related semantic information from verified Solidity sources using Slither \cite{feist2019slither}.
-It then binds decoded logs to protocol roles, including oracle boundary events, oracle anomaly markers, supply, borrow, and liquidation effects.
-Finally, it replays the semantic log trace with K-style state-machine constraints inspired by rewriting-logic semantics \cite{rosu2017k,hildenbrandt2018kevm}.
-The implementation does not claim complete EVM soundness.
-Instead, it targets the Solidity and log subset needed to replay oracle-consumption constraints for lending protocols.
-
-We evaluate \tool on six incidents across four EVM chains and three failure classes:
-feed-binding failures, price-composition or price-semantics failures, and freshness-handling failures.
-We also construct a 10,000-row benign evaluation set from case-aware oracle-scope logs.
-The benign set intentionally contains hard negatives: same-oracle updates, same-protocol logs, and cross-protocol oracle-scope logs that resemble the positive cases but should not violate the replay constraints.
-This design directly addresses the concern that a detector evaluated only on positive incidents can appear artificially perfect.
+\tool detects all 6 labelled incidents and achieves 91.70\% precision in the complete labelled incident semantic-log traces.
+In the large-scale setting, \tool searches 137,051,738 oracle-scope logs.
+Across the 6 labelled incidents and 34 large-scale reports, the resulting evidence contains 62,977 failure-related semantic logs associated with over \$26M in publicly reported or receipt-backed financial impact.
+The early-evidence and ablation analyses show that oracle-boundary evidence can precede downstream lending use, and that source-derived roles, temporal order, actor consistency, and evidence closure are all necessary for actionable reports.
 
 This paper makes the following contributions:
 \begin{itemize}
-    \item We define a bounded software-engineering failure class, price-oracle consumption failures in EVM lending protocols, and classify it into feed-binding, price-composition, and freshness-handling failures.
-    \item We design a semantic log replay architecture that combines Slither-derived log semantics, ABI decoding, protocol-role binding, and K-style oracle-consumption constraints.
-    \item We build a reproducible evidence dataset with six historical incidents, 470 positive semantic log records, 285 impact transactions, 55 actor candidates, and 10,000 case-aware benign samples.
-    \item We report standard detection metrics, early-evidence lead time, attacker-candidate localization, and ablation results. \tool detects all six incidents and all 285 impact transactions, achieves 91.70\% incident-log warning recall, and has no false positives among 9,651 labelled benign samples.
-    \item We explicitly discuss limitations: logs may omit state changes, constraints are failure-class-specific, and the tool is not a universal oracle-attack detector or a full EVM verifier.
+    \item We define \emph{price-oracle consumption failures} for DeFi lending. The definition separates developer-side faults in oracle consumption from market-side price manipulation and groups failures into Binding, Transformation, and Freshness categories.
+    \item We design \tool, a log-based runtime verification approach for detecting these failures from public receipt logs. \tool combines source-derived role binding and evidence closure to check ordered oracle-to-lending event traces.
+    \item We build reproducible artifacts and manifests for 6 incidents, incident-matched benign logs, and 137,051,738 oracle-scope logs on four blockchains.
+    \item We evaluate \tool across labelled and large-scale settings. \tool covers 91.70\% of complete labelled incident semantic-log traces, filters most incident-matched benign logs, and associates 62,977 failure-related semantic logs with the 6 labelled incidents and 34 large-scale reports, together covering over \$26M in publicly reported or receipt-backed financial impact.
 \end{itemize}
 
 \section{Background}
 \label{sec:background}
 
-\subsection{Price Oracles and Lending Protocols}
+\subsection{Price-Oracle Consumption}
+\label{sec:price-oracle-consumption}
 
-EVM lending protocols consume external price data through oracle contracts.
-Figure~\ref{fig:oracle-workflow} shows the basic data-feed pattern represented by Chainlink-style oracle systems.
-An oracle network publishes price observations to an aggregator or feed contract.
-A consumer protocol, such as a lending market or oracle wrapper, reads the feed through an interface or proxy and transforms the returned answer into a normalized asset price.
-The lending protocol then uses this price to compute collateral value, borrow capacity, liquidation eligibility, and market-risk checks.
+Smart-contract lending protocols are price-feed consumers: they do not produce market prices, but use external price information to value collateral, compute borrow capacity, determine liquidation eligibility, and update health-factor status.
+The central concept is the consumer-side price path.
+A \emph{price feed} exposes an on-chain answer for an external market value; an interface or proxy is the contract boundary through which a lending protocol reads that answer; an asset--feed binding records which feed should price a listed collateral asset; a price transformation normalizes decimals, units, or wrapper conversions; and freshness or bounds checks decide whether the returned value is current enough to use.
+This paper focuses on these consumer-side responsibilities rather than oracle-node consensus, off-chain data sourcing, or non-price oracle services.
 
 \begin{figure}[t]
     \centering
-    \includegraphics[width=\linewidth]{figures/DON_workflow.pdf}
-    \caption{Chainlink-style price-oracle workflow. The revised scope focuses on the consumer side: how EVM lending protocols bind, transform, and validate oracle values before borrow or liquidation decisions.}
-    \label{fig:oracle-workflow}
+    \resizebox{\linewidth}{!}{%
+    \begin{tikzpicture}[
+        font=\scriptsize,
+        >=Latex,
+        stage/.style={draw=pipenormalborder, fill=pipenormalfill, rounded corners=3pt, align=center, text width=1.35cm, minimum height=0.58cm, inner sep=2pt},
+        consumer/.style={stage, text width=1.25cm, minimum height=0.46cm},
+        feednode/.style={circle, draw=pipenormalborder, fill=white, minimum size=0.32cm, inner sep=0pt, font=\tiny\bfseries},
+        miniicon/.style={circle, draw=pipenormalborder, fill=white, minimum size=0.32cm, inner sep=0pt, font=\tiny\bfseries},
+        arrow/.style={->, line width=0.55pt, draw=pipegray},
+        query/.style={<->, line width=0.55pt, draw=pipegray},
+        softarrow/.style={->, dashed, line width=0.5pt, draw=pipegray!80},
+        group/.style={draw=pipegray!35, fill=pipegray!5, rounded corners=4pt},
+        scopegroup/.style={draw=pipeclosureborder!70, fill=pipeclosurefill, rounded corners=4pt}
+    ]
+    \draw[scopegroup] (-0.38,-1.48) rectangle (3.55,1.40);
+    \node[miniicon] at (-0.10,1.18) {\texttt{<>}};
+    \node[anchor=west, font=\scriptsize\bfseries, text=pipeclosureborder] at (0.12,1.18) {Consumer Side (Scope)};
+    \draw[group] (3.95,-1.48) rectangle (8.35,1.40);
+    \node[anchor=west, font=\scriptsize\bfseries, text=pipegray] at (4.05,1.18) {Oracle Data-Feed Layer};
+
+    \node[consumer] (c1) at (0.45,0.72) {Consumer\\1};
+    \node[consumer] (c2) at (0.45,0.00) {Consumer\\2};
+    \node[consumer] (cn) at (0.45,-0.72) {Consumer\\$n$};
+    \node[stage] (iface) at (2.62,0.00) {Interface};
+    \node[stage] (feed) at (5.05,0.00) {Price\\Feed};
+    \node[stage] (market) at (7.12,0.60) {Market\\Data};
+    \node[feednode] (n1) at (6.78,-0.48) {N};
+    \node[feednode] (n2) at (7.22,-0.20) {N};
+    \node[feednode] (n3) at (7.62,-0.50) {N};
+    \node[feednode] (n4) at (7.15,-0.90) {N};
+    \node[font=\scriptsize\bfseries, text=pipegray] at (7.20,-1.28) {Nodes};
+
+    \draw[arrow] (market.south) -- (n2.north);
+    \draw[softarrow] (n1) -- (n2);
+    \draw[softarrow] (n2) -- (n3);
+    \draw[softarrow] (n3) -- (n4);
+    \draw[softarrow] (n4) -- (n1);
+    \draw[arrow] (n1.west) -- (feed.east);
+    \draw[softarrow] (c1.east) -- (iface.west);
+    \draw[softarrow] (c2.east) -- (iface.west);
+    \draw[softarrow] (cn.east) -- (iface.west);
+    \draw[query] (iface.east) -- (feed.west);
+
+    \node[miniicon] at ([yshift=0.48cm]iface.center) {$\leftrightarrow$};
+    \node[miniicon] at ([yshift=0.48cm]feed.center) {\$};
+    \node[miniicon] at ([xshift=0.04cm,yshift=0.02cm]market.north west) {$\sim$};
+    \end{tikzpicture}%
+    }
+    \caption{Oracle data-feed workflow.}
+\label{fig:oracle-workflow}
 \end{figure}
 
-This pipeline creates an integration boundary.
-The oracle feed can be correctly reporting its own value, while the consumer protocol still fails if it binds the wrong asset to the feed, applies the wrong price-composition formula, or keeps using a stale or circuit-breaker value.
-For this reason, DSC-Guard does not treat oracle logs in isolation.
-It connects oracle-boundary evidence to downstream lending logs such as supply, borrow, and liquidation.
+Figure~\ref{fig:oracle-workflow} separates the oracle data-feed layer from the consumer-side path.
+On the right, market data is observed by oracle nodes and reported to a price-feed contract; on the left, lending protocols query the feed through an interface or proxy and turn the accepted answer into lending state.
+Chainlink Data Feeds are a representative deployment of this architecture and are widely consumed by DeFi protocols across blockchain ecosystems \cite{chainlinkDataFeeds,kaleem2021demystifying}.
+The example illustrates a common workflow rather than limiting the background scope to Chainlink; similar responsibilities arise whenever lending protocols consume external price feeds through on-chain interfaces.
+
+In a lending market, these concepts meet in the core risk loop.
+When a user supplies collateral, the protocol converts token balance into a common value unit and records how much borrowing capacity the position can support.
+When the user borrows, the protocol compares the requested debt with the valued collateral and protocol risk parameters.
+During liquidation, the same price path determines whether a position is below the required health threshold and how much collateral can be seized.
+If the feed binding, transformation, or validity check is wrong, the protocol can inflate collateral value, understate debt risk, delay liquidation, trigger wrongful liquidation, or leave the market with bad debt.
 
 \subsection{Smart Contract Logs}
+\label{sec:smart-contract-logs}
 
-Smart contract logs are structured records emitted by contracts during transaction execution.
-They are stored in transaction receipts and consist of an emitting contract address, indexed topics, unindexed data, block and transaction metadata, and a log index.
-The first topic is usually the hash of the event signature, while the remaining topics contain indexed event parameters.
-Unindexed parameters are ABI-encoded in the data field.
-Figure~\ref{fig:log-example} shows an example of decoded blockchain logs.
+Smart contract logs are structured records stored in transaction receipts.
+A log records which contract emitted an event, what values were attached to that event, and where the event appeared in block and transaction order.
+In Solidity, contracts declare logs with the \code{event} keyword and emit them during execution.
+The Application Binary Interface (ABI) describes the functions and events that external tools can use to interpret a contract.
+When the ABI is available, a raw receipt log can be decoded into a named event with typed parameters instead of opaque topics and bytes.
+Figure~\ref{fig:log-example} shows an example of an ABI-decoded event log.
 
 \begin{figure}[t]
     \centering
     \includegraphics[width=\linewidth]{figures/log_example.png}
-    \caption{Example of decoded blockchain logs. DSC-Guard uses raw receipt order, event topics, ABI fields, and source-derived semantic roles to construct replay records.}
+    \caption{Example of an ABI-decoded blockchain event log. The decoded view exposes the emitting address, event name, and typed parameters.}
     \label{fig:log-example}
 \end{figure}
 
-Solidity contracts declare events with the \code{event} keyword and emit them with \code{emit}.
-An ABI decoder can recover event names and typed parameters from receipts when the contract ABI is available.
-However, ABI decoding alone does not recover the semantic role of a log.
-For example, an address parameter may denote an actor, an asset, a feed, a market token, an implementation contract, or a recipient.
-Similarly, a log may indicate a harmless price update, an oracle-boundary change, a collateral-enabling supply, or a downstream impact.
-DSC-Guard therefore combines ABI-decoded logs with source-derived semantics and protocol-level evidence closure.
+Logs are important for oracle-consumption failure analysis because they are the most reproducible public record of cross-contract behavior.
+The concepts from Section~\ref{sec:price-oracle-consumption} appear in logs emitted by different contracts: oracle feeds emit update events, lending markets emit supply, borrow, repay, and liquidation events, tokens emit transfer events, and governance or configuration contracts may emit parameter changes.
+Together, these records preserve contract boundaries and temporal order, making logs a useful observation layer for studying how an oracle value, asset binding, or lending action appeared on chain.
+
+However, decoded logs are still syntactic records rather than semantic facts.
+An address field may denote an actor, asset, feed, market token, proxy, implementation, or recipient depending on the emitting contract and event schema.
+Similarly, a price-update log, configuration log, supply log, borrow log, or liquidation log does not by itself explain whether the lending protocol consumed a price correctly.
+Thus, logs preserve the order and boundary evidence needed for reconstruction, but they do not by themselves define when a consumer-side price path has failed.
+This distinction motivates the research scope: the paper must first define which oracle-consumption failures are in scope before logs can be used as evidence.
 
 \section{Scope and Failure Model}
 \label{sec:scope}
 
-\subsection{Oracle-Consumption Failures}
+\subsection{Scope: Oracle-Consumption Failures}
 
-We focus on \emph{oracle-consumption failures}: incidents where a lending protocol incorrectly consumes price-oracle information when computing collateral value, borrow capacity, or liquidation eligibility.
+We focus on \emph{price-oracle consumption failures}, shortened below to \emph{oracle-consumption failures}: execution patterns in which a lending protocol incorrectly consumes price-oracle information when computing collateral value, borrow capacity, or liquidation eligibility.
+In this paper, \emph{failure} names this fault--error--failure pattern rather than an entire historical episode.
+A manually validated historical episode is an \emph{incident}.
 These failures are difficult because the suspicious behavior is not necessarily in the oracle feed itself.
-The external oracle may report a valid value, and each individual transaction may be a valid EVM execution.
-The failure emerges only when protocol-side source semantics, historical logs, asset/feed identity, temporal order, and downstream lending impact are interpreted together.
+The external oracle may report a valid value, and each individual transaction may be a valid on-chain execution.
+The system-level problem emerges only when protocol-side semantics, asset/feed identity, temporal order, and downstream lending impact are interpreted together.
 
 This scope is different from both generic smart-contract vulnerability detection and market-side price manipulation.
 Generic smart-contract tools and surveys study vulnerabilities such as reentrancy, overflow, authorization mistakes, and delegatecall misuse \cite{vidal2024slr,iuliano2026slr}.
-Price-manipulation detectors reason about how attackers move market prices through swaps, liquidity changes, or transaction-level token flows \cite{wu2021defiranger,zhong2025defiscope}.
-Our failure model is complementary: the price may be externally valid, but the lending protocol consumes it with incorrect identity, transformation, or freshness semantics.
-We therefore exclude flash-loan manipulation of DEX prices, sandwiching, bridge-message failures, randomness oracles, and general market-wide price discovery.
+Price-manipulation detectors reason about how attackers move market prices through swaps, liquidity changes, or transaction-level token flows \cite{qin2021attacking,zhou2022sokdefiattacks,wu2021defiranger,kong2023defitainter,zhong2025defiscope}.
+This paper studies a complementary failure mode: the external price may be valid, but the lending protocol uses it with incorrect identity, transformation, or freshness semantics.
+We therefore exclude flash-loan DEX manipulation, sandwiching, bridge-message failures, randomness oracles, and market-wide price discovery.
 
-\subsection{Why These Failures Are Hard to Detect}
+\subsection{Failure Model}
 
-A detector for this scope must solve several semantic problems that are not visible from a single event topic or a single transaction.
-\textbf{Consumer-side hiddenness} means that a feed can be normal while the consumer protocol binds it to the wrong asset, omits a required composition term, or ignores freshness semantics.
-\textbf{ABI semantic gap} means that ABI decoding recovers field names and values but not whether an address is an actor, asset, feed, market token, implementation contract, or recipient.
-\textbf{Multi-contract evidence} means that the trigger, oracle wrapper, market token, ERC20 transfer, borrow, and liquidation logs may be emitted by different contracts in the same protocol cluster.
-\textbf{Temporal causality} means that dangerous oracle-boundary evidence and downstream impact may be separated by multiple blocks or transactions, so detection requires a boundary-to-impact order rather than same-transaction matching.
-\textbf{Benign look-alikes} mean that normal oracle updates, supplies, borrows, and liquidations often share the same topics and event names as attack-chain logs.
+We model oracle consumption in Figure~\ref{fig:failure-model} as a propagation path from fault to error to failure over the consumer-side price path.
+The terminology follows the standard software engineering distinction among a fault, an error state, and an externally observed failure~\cite{avizienis2004basic}.
+In this paper, the model is not a general taxonomy of oracle networks or feed producers.
+It defines how a consumer-side fault becomes relevant to the study: a fault is activated in the price path, the protocol accepts an erroneous price state, and that state reaches lending behavior.
 
-These challenges explain why existing approaches are not directly sufficient for the evidence closure studied here.
-VeriOracle targets source-level unexpected price-feed usage \cite{mo2023toward}, but our evaluation requires historical log materialization, temporal replay, and actor localization.
-DeFiRanger and DeFiScope target price-manipulation behavior and transaction-level price-model reasoning \cite{wu2021defiranger,zhong2025defiscope}, whereas our cases require modeling how lending protocols consume oracle values after configuration, wrapper, or freshness failures.
-ABI-only or topic-only log parsing is also insufficient because it cannot recover the replay roles needed to distinguish a benign \code{AnswerUpdated} or \code{SUPPLY} log from dangerous evidence.
+\noindent\textbf{Consumption path.}
+This is the expected consumer-side price path.
+\emph{Asset identity} binds a collateral token to the feed, wrapper, or configured source that is supposed to price it.
+\emph{Oracle value} is the external observation returned by that source, including the answer and metadata such as round and timestamp.
+\emph{Price formula} turns the observation into the unit price used by the protocol through decimal normalization, base-asset composition, wrapper conversion, or exchange-rate conversion.
+\emph{Temporal validity} decides whether the transformed value is acceptable at the current block, including freshness windows, paused feeds, lower-bound behavior, and stale-answer handling.
+\emph{Lending decision} is the downstream use of the accepted price in collateral accounting, borrowing, liquidation, or health-factor logic.
 
-\subsection{Failure Classes}
+\noindent\textbf{Fault activation.}
+A consumer-side fault is a configuration or implementation condition that violates one requirement on the normal path.
+The red callouts mark three requirement violations used by the failure categories.
+Binding denotes a violated asset-identity requirement, Transformation denotes a violated price-formula requirement, and Freshness denotes a violated temporal-validity requirement.
+The oracle-value node stays on the normal path because many incidents do not require a bad feed answer: the feed can report a plausible value while the consumer protocol binds, transforms, or accepts it incorrectly.
 
-We classify oracle-consumption failures by the semantic contract violated at the consumer protocol boundary.
-This classification is useful for software engineering because each class maps to a specific integration obligation in the lending pipeline.
+\noindent\textbf{Erroneous price state.}
+The activated fault becomes an error when the protocol accepts a price state that is inconsistent with the asset, formula, or temporal condition it is supposed to enforce.
+This separation is important because the external feed can still be correct and the erroneous state may remain latent until the protocol uses it.
 
-\begin{description}
-    \item[Feed-binding failure.] The violated contract is asset identity. The protocol maps an asset to an unrelated price source, such as USDC being treated as if it were backed by a BTC/USD feed.
-    \item[Price-composition failure.] The violated contract is price transformation. The protocol reads the right kind of oracle component but applies an incomplete or wrong formula, such as valuing a derivative asset without multiplying by the required base-asset USD price.
-    \item[Freshness-handling failure.] The violated contract is temporal validity. The protocol keeps accepting collateral after a feed becomes stale, paused, lower-bounded, or otherwise economically invalid for lending decisions.
-\end{description}
+\noindent\textbf{Consumption failure.}
+For this study, a failure occurs when the internal price error reaches lending behavior.
+It becomes security relevant only when the accepted price affects collateral valuation, borrow capacity, liquidation eligibility, or health-factor computation.
+Conversely, a supply, borrow, or liquidation log is not enough unless it can be connected to a prior consumer-side fault and the resulting internal price error over the same asset, feed, market, and temporal path.
+In a normal path, the same stages are present, but each stage preserves the intended asset identity, price formula, and temporal validity before the value is used by lending logic.
+An oracle-consumption failure is therefore not defined by the presence of an oracle update or a lending action alone, but by a violated consumer-side requirement whose erroneous price state propagates into lending behavior.
 
-The three classes require different evidence.
-Feed-binding and price-composition failures require protocol-side configuration or wrapper semantics, so Chainlink \code{AnswerUpdated} logs alone are not enough.
-Freshness-handling failures require oracle update history, but they still become security-relevant only when connected to downstream lending behavior such as collateral supply, borrow, or liquidation.
+\begin{figure}[t]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[
+    font=\scriptsize,
+    >=Latex,
+    node distance=0.34cm,
+    arrow/.style={->, line width=0.55pt, draw=pipegray},
+    link/.style={->, dashed, line width=0.55pt, draw=pipered!75!black},
+    stage/.style={draw, rounded corners=3pt, align=left, minimum width=3.35cm, minimum height=0.66cm, inner xsep=4pt, line width=0.45pt},
+    normalstage/.style={stage, draw=pipenormalborder, fill=pipenormalfill},
+    idstage/.style={normalstage},
+    valuestage/.style={normalstage},
+    transformstage/.style={normalstage},
+    timestage/.style={normalstage},
+    decisionstage/.style={normalstage},
+    icon/.style={circle, draw=pipenormalborder, fill=white, minimum size=0.42cm, inner sep=0pt, font=\scriptsize\bfseries},
+    failure/.style={draw=pipered!80!black, rounded corners=3pt, align=center, text width=2.35cm, minimum height=0.48cm, fill=pipered!8, font=\scriptsize\bfseries},
+    evidence/.style={draw=pipeclosureborder, rounded corners=3pt, align=center, text width=5.65cm, minimum height=0.68cm, fill=pipeclosurefill, font=\scriptsize\bfseries}
+]
+\node[idstage] (identity) {\hspace{0.48cm}\textbf{Asset Identity}\\\hspace{0.48cm}Asset-to-Feed Binding};
+\node[icon, anchor=west] at ([xshift=0.09cm]identity.west) {ID};
 
-\subsection{Log-Centric Evidence Closure}
+\node[valuestage, below=of identity] (value) {\hspace{0.48cm}\textbf{Oracle Value}\\\hspace{0.48cm}Answer, Round, Time};
+\node[icon, anchor=west] at ([xshift=0.09cm]value.west) {\$};
 
-Our unit of evidence is a semantic log record.
-A record contains the transaction hash, block metadata, event type, decoded parameters, and role annotations such as \code{oracle\_boundary}, \code{supply}, \code{borrow}, \code{liquidation}, or \code{early\_evidence}.
-The same transaction can generate multiple logs, but the replay model treats each semantic record as a state transition.
-DSC-Guard therefore does not flag a candidate because one log looks suspicious.
-It treats a candidate as replayable only when oracle-boundary evidence, protocol-side impact, actor-bearing logs, temporal order, and a violated oracle-consumption constraint are jointly observable.
+\node[transformstage, below=of value] (transform) {\hspace{0.48cm}\textbf{Price Formula}\\\hspace{0.48cm}Normalize, Compose};
+\node[icon, anchor=west] at ([xshift=0.09cm]transform.west) {$F$};
 
-We distinguish three log roles in evaluation:
-\begin{description}
-    \item[Direct violation logs.] Oracle anomaly markers and downstream borrow/liquidation logs expected to trigger a replay constraint.
-    \item[Collateral-enabling early-evidence logs.] Supply logs that occur after a bad-oracle state is active and are causally connected to a later same-actor borrow or liquidation impact.
-    \item[Support-only context logs.] Logs needed to preserve replay context but not expected to trigger a warning.
-\end{description}
-This distinction prevents two misleading extremes.
-Counting only direct violation logs makes log-level recall look trivially perfect.
-Counting every supply log as a warning makes the detector look overfitted.
-Our current implementation marks a supply log as early evidence only when it satisfies an evidence-closure gate: affected collateral asset, active bad-oracle state, same actor, temporal order, and a later lending impact.
-This is why the same event type can be benign in one context and dangerous in another.
-For example, \code{AnswerUpdated} is usually a normal feed update, but it can become part of a stale-oracle episode if no valid update follows before lending impact.
-Similarly, \code{SUPPLY} is normal lending activity unless it supplies an affected collateral asset after an oracle anomaly and before a same-actor borrow or liquidation.
+\node[timestage, below=of transform] (freshness) {\hspace{0.48cm}\textbf{Temporal Validity}\\\hspace{0.48cm}Fresh, Paused, Bounded};
+\node[icon, anchor=west] at ([xshift=0.09cm]freshness.west) {$T$};
 
-\section{Method}
+\node[decisionstage, below=of freshness] (decision) {\hspace{0.48cm}\textbf{Lending Decision}\\\hspace{0.48cm}Supply, Borrow, Liquidate};
+\node[icon, anchor=west] at ([xshift=0.09cm]decision.west) {L};
+
+\draw[arrow] (identity) -- (value);
+\draw[arrow] (value) -- (transform);
+\draw[arrow] (transform) -- (freshness);
+\draw[arrow] (freshness) -- (decision);
+
+\node[failure, right=0.48cm of identity] (fb) {Binding\\Violation};
+\node[failure, right=0.48cm of transform] (ps) {Transformation\\Violation};
+\node[failure, right=0.48cm of freshness] (fh) {Freshness\\Violation};
+
+\draw[link] (fb.west) -- (identity.east);
+\draw[link] (ps.west) -- (transform.east);
+\draw[link] (fh.west) -- (freshness.east);
+
+\node[evidence, below=0.42cm of decision] (closure) {Failure:\\Erroneous Price State Reaches\\Lending Behavior};
+\draw[arrow] (decision) -- (closure);
+\end{tikzpicture}%
+}
+\caption{Oracle-consumption failure propagation model.}
+\label{fig:failure-model}
+\end{figure}
+
+\subsection{Failure Categories}
+
+We categorize oracle-consumption failures by the violated consumer-side requirement.
+The categories correspond to the red callouts in Figure~\ref{fig:failure-model}: Binding violations concern asset identity, Transformation violations concern price-formula semantics, and Freshness violations concern temporal validity.
+Table~\ref{tab:failure-categories} links each category to public writeups or official postmortems for real-world context.
+
+\begin{table*}[t]
+\centering
+\caption{Failure categories by violated consumer-side requirement.}
+\label{tab:failure-categories}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.33\textwidth}>{\raggedright\arraybackslash}p{0.25\textwidth}@{}}
+\toprule
+Failure category & Consumption path & Violated requirement & Public incidents \\
+\midrule
+Binding & Asset identity & Asset-to-feed identity mismatch & Ploutos Money~\cite{nomoslabs2026ploutos} \\
+Transformation & Price formula & Incorrect formula, wrapper conversion, or decimal normalization & Moonwell cbETH~\cite{moonwell2026cbeth}; Moonwell wrsETH~\cite{moonwell2025wrseth}; Blueberry~\cite{blueberry2024postmortem} \\
+Freshness & Temporal validity & Stale, paused, or lower-bound value accepted & Venus~\cite{record2022venus}; Blizz~\cite{blizz2022postmortem} \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\noindent\textbf{Binding.}
+This category enters the price path at asset identity.
+The protocol maps an asset to an unrelated price source, such as USDC being treated as if it were backed by a BTC/USD feed.
+In this category, the external feed may be functioning correctly; the consumer-side fault is the configuration that later makes a lending market accept an erroneous collateral value under the wrong asset identity.
+At the code level, the first snippet in Figure~\ref{fig:failure-idioms} shows the common pattern: a market-boundary mapping or setter records a feed for an asset, while Solidity can only check the oracle interface, not whether the feed prices that collateral asset.
+The fault becomes a failure in our scope only when the wrong binding propagates to collateral valuation, borrowing, or liquidation behavior.
+A representative public incident is Ploutos Money, where a USDC market was bound to a BTC/USD feed and public analysis reports about \$0.38M in exploit-flow impact~\cite{nomoslabs2026ploutos}.
+
+\noindent\textbf{Transformation.}
+This category enters the price path at the price formula.
+The protocol reads syntactically valid oracle values but accepts an erroneous lending price through an incomplete formula, wrong composition, missing conversion, or decimal-normalization error, such as valuing a derivative asset without multiplying by the required base-asset USD price.
+These failures are subtle because the component feed can look plausible in isolation; the fault becomes visible only when wrapper conversion rules, exchange-rate use, governance configuration, and borrow or liquidation impact are interpreted together.
+At the code level, the second snippet in Figure~\ref{fig:failure-idioms} shows an arithmetic price function whose types and return value look valid, while the price transformation is wrong because a base price, exchange rate, or decimal conversion is omitted or composed in the wrong order.
+A representative public incident is Moonwell wrsETH, where an incorrect wrsETH price transformation enabled borrowing against misvalued collateral; the public writeup records a bad-debt reference of about \$3.7M~\cite{moonwell2025wrseth}.
+
+\noindent\textbf{Freshness.}
+This category enters the price path at temporal validity.
+The protocol keeps accepting collateral after a feed becomes stale, paused, lower-bounded, or otherwise economically invalid for lending decisions.
+A stale marker or missing update alone is not enough: it becomes a security-relevant oracle-consumption failure only when the resulting erroneous price state continues into collateral supply, borrow capacity, or liquidation decisions under the same protocol state.
+At the code level, the third snippet in Figure~\ref{fig:failure-idioms} shows a \code{latestRoundData} read where the answer flows into the price path but the timestamp, round status, heartbeat, or lower-bound condition is missing, decoded but unused, or checked outside the lending path.
+A representative public incident is Venus, where the protocol continued to accept LUNA collateral after the LUNA/USD feed entered a lower-bound stale episode; public reporting describes an approximately \$11M exploit on the protocol~\cite{record2022venus}.
+
+The three categories require different evidence.
+The Binding and Transformation categories require protocol-side configuration, wrapper, or implementation logic.
+A Chainlink \code{AnswerUpdated} log alone is therefore not enough to explain the failure.
+Freshness requires oracle update history, but it still becomes security-relevant only when connected to downstream lending behavior such as collateral supply, borrow, or liquidation.
+These categories are not intended as a complete taxonomy of all oracle attacks.
+They exclude scenarios where an attacker only moves a DEX price, front-runs a trade, exploits a bridge or randomness oracle, or creates market-wide price discovery effects without a consumer-side fault in asset identity, price formula, or temporal validity.
+
+\begin{figure}[t]
+\centering
+\begin{minipage}{\linewidth}
+\begin{lstlisting}[style=soliditysmall]
+interface Feed {
+  function latestAnswer() external view returns (int256);
+  function latestRoundData() external view
+    returns (uint80, int256, uint256, uint256, uint80);
+}
+
+// Binding: asset identity is stored at the boundary.
+mapping(address => Feed) public feeds;
+function setFeed(address asset, Feed feed) external {
+  feeds[asset] = feed; // fault if feed prices another asset
+}
+function collateralPrice(address asset) public view returns (uint256) {
+  return uint256(feeds[asset].latestAnswer());
+}
+
+// Transformation: wrapper or derivative conversion is incomplete.
+function cbEthUsd() public view returns (uint256) {
+  uint256 cbEthPerEth = uint256(cbEthEthFeed.latestAnswer());
+  return cbEthPerEth; // fault: missing multiplication by ETH/USD
+}
+
+// Freshness: temporal validity is ignored.
+function lunaPrice() public view returns (uint256) {
+  (, int256 answer, , uint256 updatedAt, ) = lunaFeed.latestRoundData();
+  updatedAt; // decoded but not checked against a heartbeat
+  return uint256(answer); // fault if the answer is stale or bounded
+}
+\end{lstlisting}
+\end{minipage}
+\caption{Illustrative Solidity idioms referenced by the three consumer-side failure categories.}
+\label{fig:failure-idioms}
+\end{figure}
+
+\subsection{Analysis Challenges}
+
+The failure model and categories above imply several analysis challenges that are not visible from a single event topic or a single transaction.
+This distinction between parsed log syntax and operational meaning is a recurring concern in log-analysis research~\cite{he2021survey,huo2021semparser}.
+\textbf{Limited observability} means that an external feed can appear normal while the consumer protocol binds it to the wrong asset, omits a required composition term, or ignores freshness semantics.
+\textbf{Semantic gap} means that ABI decoding recovers field names and values but not whether an address is an actor, asset, feed, market token, implementation contract, or recipient.
+\textbf{Cross-contract correlation} means that the trigger, oracle wrapper, market token, ERC20 transfer, borrow, and liquidation logs may be emitted by different contracts in the same protocol cluster.
+\textbf{Temporal ordering} means that the consumer-side fault and downstream lending impact may be separated by multiple blocks or transactions, so the analysis must preserve order rather than rely on same-transaction matching.
+\textbf{Ambiguous normal activity} arises because normal oracle updates, supplies, borrows, and liquidations often share the same topics and event names as attack-chain logs, making topic-level matching an unstable failure definition.
+
+These challenges explain why existing approaches are not directly sufficient for the analysis problem studied here.
+VeriOracle targets source-level unexpected price-feed usage \cite{mo2023toward}, but the incidents studied here require historical log context, temporal order, and actor-aware lending impact.
+DeFiRanger and DeFiScope analyze manipulated market prices and transaction-local price reasoning \cite{wu2021defiranger,zhong2025defiscope}, whereas the incidents studied here concern consumer-side use after configuration, wrapper, or freshness-handling violations.
+ABI-only or topic-only log parsing is also insufficient because it cannot determine whether a benign \code{AnswerUpdated} or \code{SUPPLY} log belongs to the consumer-side price path that produced a failure.
+Together, these challenges define what later analysis must preserve: log provenance, program-level roles, ordered state, and agreement between oracle-boundary evidence and lending impact for the same asset, market, actor, and requirement.
+
+\section{Methodology}
 \label{sec:method}
 
 \subsection{Overview}
 
-\tool has five stages:
-\begin{enumerate}
-    \item \textbf{Source collection.} For each case, the collector stores verified Solidity sources, ABI files, proxy/implementation metadata when available, and known incident transactions.
-    \item \textbf{Semantic mining.} Slither is used to extract event declarations, emitted events, state variables, mapping updates, external calls, and data dependencies around oracle reads and lending actions.
-    \item \textbf{Log binding.} The joint parser decodes receipts and Dune-exported events with ABI information, then binds them to semantic roles such as \code{ORACLE\_FEED\_SET}, \code{STALE\_ORACLE\_START}, \code{SUPPLY}, \code{BORROW}, and \code{LIQUIDATE}.
-    \item \textbf{K-style replay.} The replay engine maintains abstract cells for oracle maps, stale assets, formula violations, market state, positions, balances, and alerts. It checks replay constraints over the ordered semantic trace.
-    \item \textbf{Localization and reporting.} The verifier emits alerts, actor candidates, evidence transaction hashes, and case reports.
-\end{enumerate}
+Receipt logs are typed and ordered, but they do not directly reveal whether an address or value represents an oracle feed, asset, market, actor, or benign activity.
+To operationalize the propagation-chain definition in Section~\ref{sec:scope}, \tool reconstructs the smallest observable cross-contract evidence path from a consumer-side fault to downstream lending behavior.
 
-\begin{figure}[t]
+Figure~\ref{fig:workflow} summarizes five stages.
+Log Context Parsing augments receipts with contract, ABI, proxy, and source context; Semantic Mining derives replay-relevant roles from code; Log Binding maps historical logs to those roles; K-Style Replay checks ordered traces against bounded oracle-consumption rules; and Localization Reporting returns failure reports with supporting evidence.
+
+A candidate becomes a report only when boundary evidence, downstream impact, actor consistency, temporal order, and a violated Binding, Transformation, or Freshness constraint jointly satisfy evidence closure.
+The method does not reconstruct global DeFi state; unlogged or unverifiable dependencies remain outside the replay boundary and lower evidence quality.
+
+\begin{figure*}[t]
     \centering
-    \includegraphics[width=\linewidth]{figures/tool_workflow.pdf}
-    \caption{Workflow of DSC-Guard. The original workflow is retained, but the revised paper constrains the target semantics to EVM lending oracle-consumption failures rather than general DON attacks.}
+    \resizebox{\linewidth}{!}{\input{figures/tool_workflow_native.tex}}
+\caption{Workflow of \tool for smart-contract lending oracle-consumption failures. A log is expanded into transaction, contract, ABI, and source context; source-derived semantics are then bound back to historical logs and replayed under oracle-consumption constraints to produce failure reports with actor-localization context.}
     \label{fig:workflow}
-\end{figure}
+\end{figure*}
 
-The design deliberately avoids global DeFi-state modeling.
-\tool does not attempt to symbolically execute all contracts in a transaction or model every composable protocol.
-Instead, it extracts a bounded trace around contracts and logs relevant to oracle consumption and lending impacts.
-This is a pragmatic compromise: cross-contract dependencies are represented when they are observable in the evidence closure, but unlogged internal state changes remain a limitation.
-Figure~\ref{fig:workflow} shows the end-to-end workflow.
-Compared with the previous DON-oriented version, the revised workflow narrows the semantic boundary at two points.
-First, the semantic miner only retains source-code paths that affect oracle boundary logs or lending-state logs.
-Second, the verifier checks oracle-consumption constraints rather than arbitrary data-feed anomalies.
-This makes the replay state small enough to be executed over materialized historical traces while still preserving the cross-contract evidence needed for oracle, market, token, and actor relationships.
+\subsection{Log Context Parsing}
 
-\subsection{Semantic Miner}
+The first stage addresses the observation gap between a receipt log and an analyzable program event.
+A raw log records the emitting address, topics, data bytes, block metadata, transaction hash, and log index, but these fields do not determine whether the event is an oracle-boundary update, a lending action, or ordinary protocol activity.
+The key abstraction is a \emph{contextualized log}: a receipt record augmented with transaction order, emitting contract identity, ABI provenance, proxy or implementation metadata, verified source availability, incident seed metadata, and evidence-quality tags.
+This object is the method's unit of reproducible observation.
 
-The semantic miner recovers log-related program semantics from Solidity sources.
-For each verified contract, it identifies event declarations and emission sites, then uses Slither's AST, CFG, SlithIR, and state-variable read/write information to extract:
-\begin{itemize}
-    \item event name and argument roles;
-    \item state variables updated near emitted logs;
-    \item oracle setter and oracle read functions;
-    \item market actions such as supply, borrow, redeem, repay, liquidation, and collateral-entry events;
-    \item temporal checks such as \code{updatedAt}, \code{roundId}, and heartbeat-style freshness logic when present.
-\end{itemize}
-The miner outputs a compact semantic IR rather than a full contract model.
-When source code or ABI metadata is incomplete, the tool marks the evidence quality explicitly, such as \code{receipt\_flow\_decoded} or \code{manual-seed-supported}, instead of silently treating the case as fully source-derived.
+\tool resolves the transaction receipt, transaction index, log index, emitting address, ABI files, verified Solidity source, and proxy metadata when available.
+It preserves the original receipt fields and attaches only metadata that can be recovered from chain receipts, verified source, decoded event exports, or the incident manifest.
+The parsing invariant is provenance preservation: the same historical log keeps its transaction hash, block, transaction index, and log index across the pipeline, while added context records whether ABI decoding, source recovery, and actor fields are directly observed or inferred from receipt flow.
+If a proxy implementation, ABI, or verified source cannot be recovered, \tool does not promote the log to a fully source-derived fact.
+The record remains available as receipt evidence, but downstream rules are restricted to the evidence that is actually present.
+Missing source or ABI information therefore lowers evidence quality rather than silently creating a semantic role.
+
+\subsection{Semantic Mining}
+
+ABI decoding gives event syntax, not program meaning.
+The same address-typed field may denote an asset, feed, market, borrower, liquidator, or recipient depending on the source location that emitted the event.
+The miner must therefore recover enough source semantics to justify a later log role without attempting whole-contract verification.
+
+The key abstraction is a \emph{semantic slice}, a source-to-log traceability object that links an event declaration and emission site to the program facts that justify treating a historical receipt log as replay evidence:
+\[
+\begin{array}{@{}l@{}}
+\textit{SemanticSlice}=\\
+\quad \langle contract, function, event, args, cfgSlice,\\
+\quad stateRW, oracleReads, tags, quality \rangle .
+\end{array}
+\]
+The slice is an analysis interface rather than a required serialization format.
+It is richer than an event signature because it records why an argument has a protocol role, and narrower than symbolic execution because it retains only replay-relevant facts.
+
+For each verified contract, \tool identifies event declarations and emission sites, then uses Slither's AST, CFG, SlithIR, and state read/write information to mine five fact groups.
+\emph{Event-interface facts} capture event names, fields, and argument roles for receipt decoding.
+\emph{State-context facts} identify nearby configuration, market, position, or accounting writes.
+\emph{Oracle-access facts} identify setter and read functions where assets are mapped to feeds or feed answers enter the lending path.
+\emph{Lending-action facts} capture supply, borrow, repay, and liquidation events.
+\emph{Temporal facts} capture answer timestamps, round status, heartbeats, pauses, and lower-bound conditions before price use.
 
 \begin{figure}[t]
     \centering
     \includegraphics[width=\linewidth]{figures/semantic_miner.pdf}
-    \caption{Semantic mining workflow inherited from the original DSC-Guard design. In the JSS revision, the mined semantics are restricted to oracle-boundary events, oracle reads, lending actions, and actor-bearing impact logs.}
+    \caption{Semantic mining workflow. The mined semantics are restricted to oracle-boundary events, oracle reads, lending actions, and actor-bearing impact logs needed for oracle-consumption replay.}
     \label{fig:semantic-miner}
 \end{figure}
 
 Figure~\ref{fig:semantic-miner} illustrates the semantic mining step.
-For each event declaration, the miner first records the event signature, indexed fields, non-indexed fields, and emission sites.
-For each emission site, it builds a function-level control-flow graph from Slither IR and computes a backward dependency slice from the emitted event arguments, modified storage variables, oracle-read return values, and lending-action arguments.
+For each emission site, the miner builds a function-level control-flow graph from Slither IR and computes a backward dependency slice from emitted event arguments, modified storage variables, oracle-read return values, and lending-action arguments.
 Nodes that neither reach the emitted log nor update a replay-relevant state variable are removed from the pruned CFG.
-The remaining nodes are translated into a case-independent semantic IR with the following fields:
 
-\begin{lstlisting}[basicstyle=\footnotesize\ttfamily,breaklines=true]
-{
-  "event": "Borrow",
-  "entry_function": "borrowFresh",
-  "semantic_role": "BORROW",
-  "actor_fields": ["borrower", "sender"],
-  "asset_fields": ["market", "underlying"],
-  "state_reads": ["oracle", "accountBorrows"],
-  "state_writes": ["totalBorrows", "accountBorrows"],
-  "oracle_reads": ["getUnderlyingPrice"],
-  "freshness_checks": ["updatedAt", "answeredInRound"],
-  "evidence_quality": "slither_ir"
-}
-\end{lstlisting}
+The mining invariant is source-to-log traceability: a later semantic role must be explainable by an event emission site, a dependency slice, or a replay-relevant state update.
+Binding slices keep asset-source writes or oracle setter events; transformation slices keep wrapper configuration, exchange-rate use, or formula logic; freshness slices keep answer fields, freshness checks when present, and downstream lending actions that consume collateral valuation.
+The miner outputs a compact semantic IR rather than a full contract model.
+If source code or ABI metadata is incomplete, the mined slice is empty or partial and that status is propagated as evidence quality.
+\tool then treats the record as unsupported or inferred rather than as a fully source-derived semantic fact.
 
-The pruning criterion is intentionally role-oriented rather than whole-program-oriented.
-For feed-binding failures, the retained slice must include asset-to-source mapping writes or oracle setter events.
-For price-composition failures, the retained slice must include price-wrapper configuration, exchange-rate usage, or transformation logic.
-For freshness-handling failures, the retained slice must include Chainlink answer fields, freshness checks when present, and downstream lending actions that consume the resulting collateral valuation.
-This design is less general than whole-contract verification, but it directly supports the replay constraints evaluated in this paper.
+\subsection{Log Binding and Evidence Normalization}
 
-\subsection{Joint Parser and Evidence Binding}
+Log binding addresses the ABI semantic gap.
+ABI decoding can recover field names and values, but \tool must decide whether those values carry oracle, asset, market, actor, or impact roles across different protocol contracts.
+A syntactically decoded address is not yet replay evidence.
+This stage emits an ordered sequence of role-bearing semantic logs:
+\[
+\begin{aligned}
+\textit{SemanticLog} = \langle & tx, block, order, emitter, eventType,\\
+& decodedFields, roles, quality \rangle .
+\end{aligned}
+\]
+The \textit{roles} component is the key methodological field: it records whether decoded values act as assets, feeds, markets, actors, oracle-boundary updates, or downstream impact.
+The artifact stores concrete records, but the method depends on this role-bearing interface rather than on a particular JSON layout.
 
-The joint parser binds the source-derived semantic IR to historical logs and receipts.
-Its input is a time-ordered sequence of transaction receipts, ABI-decoded logs, ERC20 transfer logs, and Dune-exported decoded events.
-Its output is the semantic trace replayed by the verifier.
-The parser performs four binding steps.
-First, it matches log \code{topic0} to an ABI event signature and decodes indexed and data fields.
-Second, it matches the decoded event to a mined semantic role, such as \code{ORACLE\_FEED\_SET}, \code{SUPPLY}, \code{BORROW}, or \code{LIQUIDATE}.
-Third, it normalizes chain-specific and protocol-specific addresses into asset, feed, market, actor, and protocol-cluster fields.
-Fourth, it attaches evidence metadata, including transaction hash, block number, timestamp, transaction index, log index, source quality, and whether the record came from ABI decoding, Dune decoding, raw receipt flow, or manual incident seed metadata.
+The binder combines the contextualized log with source-derived semantic slices.
+It also uses ABI decoded receipts, ERC20 transfer logs, and decoded event exports when those records are available.
+The stage applies four binding operations.
+\emph{Decode} matches \code{topic0} to an ABI event signature and decodes indexed and data fields.
+\emph{Role assignment} matches the decoded event to a mined semantic role, such as oracle-boundary update, supply, borrow, or liquidation.
+\emph{Normalization} maps protocol addresses into asset, feed, market, actor, and protocol cluster fields.
+\emph{Provenance} records transaction hash, block number, timestamp, transaction index, log index, source quality, and whether the record came from ABI decoding, Dune decoding, raw receipt flow, or manual incident seed metadata.
 
 \begin{figure}[t]
     \centering
     \includegraphics[width=\linewidth]{figures/joint_parser.pdf}
-    \caption{Joint parser workflow. The parser connects ABI-decoded logs and source-derived semantics, then emits ordered replay statements for oracle-consumption constraints.}
+    \caption{Log binding workflow. The binder connects ABI-decoded logs and source-derived semantics, then emits ordered replay statements for oracle-consumption constraints.}
     \label{fig:joint-parser}
 \end{figure}
 
-Figure~\ref{fig:log-example} shows the decoded log evidence used by the parser, and Figure~\ref{fig:joint-parser} shows the binding process.
-The parser is deliberately conservative.
-If a receipt contains token transfers but no protocol-level borrow event, the record may support impact-flow evidence but cannot overwrite the protocol-level \code{borrow\_amount}.
-If a source contract is unavailable, the parser can still preserve raw receipt evidence and ERC20 transfer flow, but the resulting record is marked as inferred or receipt-flow-backed.
-These evidence-quality tags are used in the dataset audit and prevent the evaluation from treating every historical log as fully source-derived.
-
-The trace emitted by the joint parser has a stable schema:
-
-\begin{lstlisting}[basicstyle=\footnotesize\ttfamily,breaklines=true]
-{
-  "chain": "base",
-  "block_number": 123,
-  "tx_hash": "0x...",
-  "log_index": 7,
-  "event_type": "BORROW",
-  "asset": "cbETH",
-  "actor": "0x...",
-  "oracle_state_ref": "cbETH/USD",
-  "decoded": {...},
-  "evidence_quality": "dune_decoded_event"
-}
-\end{lstlisting}
-
-The verifier consumes only this normalized semantic trace.
-This separation makes it possible to compare full DSC-Guard with ablations: an ABI-only parser can decode event fields but lacks semantic roles and evidence closure; a topic-only parser can match topics but cannot decide whether a log represents oracle consumption, collateral enabling, or benign protocol activity.
+Figure~\ref{fig:log-example} shows the decoded log evidence used by the binder, and Figure~\ref{fig:joint-parser} shows the binding process.
+The binding invariant is role consistency across source and log evidence.
+An event with a decoded address field is not treated as an asset-binding event unless the mined source slice shows that the field is written into an oracle or market configuration.
+A token transfer may support impact flow, but it cannot overwrite a protocol-level borrow amount unless it can be connected to a lending action.
+Binding can fail even when ABI decoding succeeds.
+If a source contract is unavailable, the binder can preserve raw receipt evidence and ERC20 transfer flow, but the resulting record is marked as inferred or receipt-flow-backed.
+The verifier consumes only normalized semantic logs, so ABI-only and topic-only ablations can decode fields but cannot close semantic evidence without role binding.
 
 \subsection{K-Style Replay Semantics}
 
-The replay state has abstract cells:
+The replay stage must reason about temporal failure evidence without reconstructing full contract state.
+Oracle-consumption failures depend on whether an erroneous price state is established before a later lending action.
+The replay must also observe the same affected asset, market, and actor.
+\tool therefore uses a bounded replay state rather than a complete contract execution state.
+The configuration contains abstract cells:
 \[
-\langle oracleMap \rangle,\quad
-\langle oracleAnswer \rangle,\quad
-\langle marketState \rangle,\quad
-\langle positions \rangle,\quad
-\langle alerts \rangle.
+\begin{array}{lll}
+\langle oracleMap \rangle & \langle oracleAnswer \rangle & \langle marketState \rangle\\
+\langle positions \rangle & \langle balances \rangle & \langle alerts \rangle
+\end{array}
 \]
-Rules are generated for oracle boundary logs, price-composition markers, stale oracle markers, supply logs, borrow logs, and liquidation logs.
-For example, a feed-binding update records an asset-to-feed mapping in \(\langle oracleMap \rangle\), and a later borrow checks whether the borrower's collateral asset is mapped to a forbidden or unexpected feed.
-Similarly, a stale oracle marker records the affected asset in \(\langle oracleAnswer \rangle\), and a later borrow against that asset triggers an \code{attacker\_localization} alert.
+These cells represent feed bindings, transformed prices, freshness, market positions, token flows, and impact alerts for the three categories.
 
-The generated K-style module contains a small language of replay statements rather than a full Solidity or EVM semantics.
-The core syntax is:
+The generated K-style module uses a compact replay vocabulary rather than full Solidity or bytecode semantics:
 
-\begin{lstlisting}[basicstyle=\footnotesize\ttfamily,breaklines=true]
-Block ::= Statement ";" | Block Statement ";"
-Statement ::= "exec(" Log ")" | "DONE" | "FAIL"
-Log ::= ORACLE_BOUNDARY | ORACLE_ANOMALY
-      | SUPPLY | BORROW | LIQUIDATE | TRANSFER
+\begin{lstlisting}[basicstyle=\scriptsize\ttfamily,breaklines=true]
+Replay ::= exec(Log)* -> Result
+Log    ::= boundary | transform | freshness
+         | supply | borrow | liquidate | transfer
+Result ::= continue | alert(Category, Actor, Evidence)
+         | unresolved(Reason)
 \end{lstlisting}
 
 During replay, each semantic log is rewritten against the configuration cells.
-An oracle-boundary log updates \(\langle oracleMap \rangle\) or \(\langle oracleAnswer \rangle\).
-A supply log updates \(\langle positions \rangle\) and may create a collateral-enabling warning if a bad-oracle state is already active and the same actor later produces an impact log.
-A borrow or liquidation log checks the active oracle state, records violated constraints, and emits actor candidates.
-The replay therefore models the state changes needed for the evaluated failure class, while explicitly excluding unrelated EVM state.
+Oracle-boundary logs update the oracle-map or answer cells.
+Supply logs update positions.
+Transfer logs update balances only when token flow supports lending impact.
+Borrow and liquidation logs check the active oracle state before emitting impact evidence.
+The replay applies five rule families.
+The first three are the violated-constraint instances used by the failure categories: \emph{feed identity} rejects mappings from an asset to an unrelated feed, such as USDC mapped to BTC/USD; \emph{price transformation} requires wrapped-asset prices to use the intended composition, such as cbETH-to-ETH followed by ETH-to-USD for cbETH; and \emph{temporal validity} rejects stale or lower-bound oracle values that are consumed as borrowable collateral.
+The remaining two rule families support evidence closure rather than define additional failure categories: \emph{impact} connects borrowing impact after an oracle violation to borrower, liquidator, sender, or recipient fields, and \emph{early evidence} marks supply logs only when they enable or materially increase collateral capacity under an erroneous price state for a later same-actor impact.
 
-The replay constraints used in this study are:
-\begin{itemize}
-    \item an asset must not be mapped to an unrelated feed, such as USDC mapped to BTC/USD;
-    \item derivative-asset prices must satisfy expected composition semantics, such as cbETH/USD requiring cbETH/ETH multiplied by ETH/USD;
-    \item stale or lower-bound oracle values must not be consumed as borrowable collateral;
-    \item borrowing impact after an oracle violation identifies borrower, liquidator, sender, or recipient fields as actor candidates;
-    \item supply logs under an active oracle anomaly become early evidence only when they enable or materially increase bad-oracle collateral capacity for a later same-actor impact.
-\end{itemize}
+The replay invariant is temporal state preservation.
+A replay alert cannot close unless an oracle-boundary violation is established before a downstream lending action and the replayed records agree on the affected asset, market, actor, and oracle-consumption constraint.
+Compared with full execution, this abstraction avoids storage reconstruction, path exploration, and protocol-composition modeling that are not required by the failure model.
+Compared with simple log filtering, it still models the state carried across ordered logs.
+If the required state cannot be observed from semantic logs, the replay result is unresolved rather than reportable.
 
-\subsection{Why Logs Instead of Full EVM State?}
+\subsection{Evidence Closure and Reporting}
 
-Logs provide stable, compact, and publicly indexed evidence, but they are not complete state.
-This paper uses logs because they are the common substrate for incident response and cross-chain historical analysis.
-However, our soundness claim is intentionally limited.
-If a contract silently mutates a price source or account position without emitting a relevant event, a log-only state machine can desynchronize from the actual EVM state.
-The implementation partially mitigates this by using source semantics and raw receipts, but it does not eliminate the blind spot.
-We treat this as a limitation rather than an assumption hidden in the model.
+The final stage defines the reporting criterion used by the paper.
+Flagging every suspicious feed update over-reports, while counting only final borrow or liquidation logs loses early evidence.
+Evidence closure is the reproducible decision rule that separates failure reports from support context.
+A report must satisfy the closure predicate:
+\[
+\textit{Closure} =
+\textit{Boundary} \wedge \textit{Impact} \wedge
+\textit{Actor} \wedge \textit{Order} \wedge \textit{Constraint}.
+\]
+The predicate requires oracle-boundary evidence, protocol-side lending impact, actor-bearing logs, temporal order, and a violated oracle-consumption constraint over the same consumer-side path.
 
-\section{Dataset and Experimental Design}
-\label{sec:dataset}
+The reporting stage consumes replay alerts and unresolved states.
+A failure report records the evidence path, failure category, violated constraint, affected asset, feed, market roles, and closure status.
+Actor-localization context preserves the address fields used to explain impact, including borrower, liquidator, sender, recipient, or market roles when supported by the trace.
+The reporting invariant is joint observability: the same transaction can generate multiple logs, but each semantic record is treated as a state transition, and a report is emitted only when the required boundary, impact, actor, temporal, and constraint components are jointly observable.
+If any required component is missing, the record remains support context or unresolved; it is not emitted as a confirmed failure report.
 
-Figure~\ref{fig:dataset-funnel} summarizes the evaluation funnel.
-The broad oracle-scope surface is kept as an index-level coverage artifact, while local replay focuses on the positive incident traces and case-aware benign samples needed for semantic validation.
+The reporting model distinguishes three semantic-log roles.
+\emph{Direct violation} covers oracle anomaly markers and downstream borrow or liquidation logs that are expected to trigger a replay constraint.
+\emph{Collateral enabling} covers supply logs that occur after an erroneous price state is active and are causally connected to a later same-actor borrow or liquidation impact.
+\emph{Support context} preserves replay state but is not expected to trigger a report.
+This distinction prevents two misleading extremes.
+Direct violation logs alone omit context needed to reconstruct the propagated price state.
+Treating every supply log as reportable would instead confuse normal collateral movement with failure evidence.
+The implementation marks a supply log as early evidence only when it satisfies the closure predicate: affected collateral asset, active erroneous price state, same actor, temporal order, and a later lending impact.
+This is why the same event type can be benign in one context and reportable in another.
+For example, \code{AnswerUpdated} is usually a normal feed update, but it can become part of a stale-oracle episode if no valid update follows before lending impact.
+Similarly, \code{SUPPLY} is normal lending activity unless it supplies an affected collateral asset after an oracle anomaly and before a same-actor borrow or liquidation.
 
-\begin{figure}[t]
-    \centering
-    \includegraphics[width=\linewidth]{figures/eval_dataset_funnel.pdf}
-    \caption{Evaluation data funnel. The broad oracle-scope count is remote index-level coverage; local replay uses materialized positive traces and benign samples with minimal evidence bundles.}
-    \label{fig:dataset-funnel}
-\end{figure}
-
-\subsection{Positive Incidents}
-
-Table~\ref{tab:cases} summarizes the six positive cases.
-They span four EVM chains and three failure classes.
-Five cases are fully materialized from historical events; Ploutos is backed by real transactions, raw receipts, and ERC20 transfer flow, but some protocol-specific fields remain inferred from known transactions.
-
-\begin{table*}[t]
-\centering
-\caption{Positive incident dataset.}
-\label{tab:cases}
-\small
-\begin{tabular}{lllr rrr}
-\toprule
-Case & Chain & Failure class & Trace records & Warnings & Impact txs & Actor candidates \\
-\midrule
-Ploutos Money & Ethereum & Feed binding & 4 & 3 & 1 & 1 \\
-Moonwell cbETH & Base & Price composition & 124 & 124 & 123 & 14 \\
-Moonwell wrsETH & Base & Price semantics & 13 & 13 & 12 & 2 \\
-Blueberry & Ethereum & Price semantics & 2 & 2 & 1 & 2 \\
-Venus LUNA & BNB Chain & Freshness handling & 218 & 201 & 95 & 12 \\
-Blizz LUNA & Avalanche & Freshness handling & 109 & 88 & 53 & 24 \\
-\midrule
-Total &  &  & 470 & 431 & 285 & 55 \\
-\bottomrule
-\end{tabular}
-\end{table*}
-
-The incidents cover different forms of oracle-consumption failure.
-Ploutos tests feed identity mismatch.
-Moonwell cbETH tests price-composition semantics.
-Moonwell wrsETH and Blueberry test price-semantics and implementation-level oracle mismatch.
-Venus and Blizz test freshness-handling failures during the LUNA collapse.
-
-\subsection{Benign Dataset}
-
-\paragraph{Sampling frame}
-The benign set is case-aware rather than uniformly random.
-It is designed to be hard for a detector: benign samples share topics, contracts, oracle feeds, or protocol neighborhoods with the positive incidents.
-Candidates are drawn from the oracle-scope surface associated with the six positive cases.
-The two strata are same-oracle logs, which exercise normal updates from the same or similar feeds, and case-topic logs, which exercise configuration, oracle-wrapper, governance, or lending topics that resemble the incident traces.
-We exclude the incident windows, known attack transactions, and known positive evidence paths before local materialization.
-
-\paragraph{Sampling policy}
-We generated 10,000 materialized benign samples without using Dune for local replay.
-Small candidate pools are included as completely as the available evidence permits, while large pools are reduced with deterministic hash sampling over stable log identifiers.
-The sampling procedure does not use top-\(k\) truncation, amount ranking, candidate scores, or nondeterministic random sampling.
-Explorer and RPC evidence was cached locally, and every selected sample was replayed against the same constraints as the positive cases.
-
-\paragraph{Labeling rule}
-A sample enters the labelled benign denominator only after materialized receipt, log, source or ABI, and trace evidence support replay under the same DSC-Guard constraints.
-The replay must produce no oracle-consumption violation, no attacker localization, and no match to a known positive path.
-If source/ABI metadata or semantic binding is insufficient to establish this result, the row remains \code{unknown\_after\_materialization} and is excluded from the false-positive denominator.
-
-The false-positive denominator contains 9,651 samples that were labelled benign after local materialization, replay, and artifact inspection.
-Another 349 rows remain \code{unknown\_after\_materialization} because source/ABI or semantic binding was insufficient to prove a strict benign label.
-
-\begin{table}[t]
-\centering
-\caption{Benign evaluation set.}
-\label{tab:benign}
-\small
-\begin{tabular}{lrrr}
-\toprule
-Stratum & Total & Labelled benign & Unknown \\
-\midrule
-Same oracle & 6,374 & 6,374 & 0 \\
-Case topic & 3,626 & 3,277 & 349 \\
-\midrule
-Total & 10,000 & 9,651 & 349 \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-For transparency, the 10,000 benign samples are related to the six positive cases as follows: Venus LUNA contributes 4,751 materialized samples, Moonwell cbETH 2,896, Blizz LUNA 1,623, Moonwell wrsETH 636, Ploutos 60, and Blueberry 34.
-This distribution reflects available historical oracle-scope evidence and the deterministic sampling policy rather than an attempt to match case severity or loss size.
-
-\subsection{Research Questions}
-
-We evaluate four research questions:
-\begin{description}
-    \item[RQ1 Detection effectiveness.] Can \tool detect known oracle-consumption incidents, impact transactions, and warning logs?
-    \item[RQ2 Early evidence.] How early does \tool observe dangerous oracle/config/stale evidence before the first downstream impact?
-    \item[RQ3 Actor localization.] Can \tool identify the actors associated with borrow or liquidation impact logs?
-    \item[RQ4 Ablation.] Which semantic components are necessary for replayable detection?
-\end{description}
-
-We report case-level recall, transaction-level recall, log-level warning recall, precision over labelled benign samples, lead time, actor recall, and ablation metrics.
+The reporting stage emits confirmed failure reports, unresolved records, and support context.
+Supporting evidence and actor fields are retained as explanation and provenance for each report.
 
 \section{Evaluation}
 \label{sec:evaluation}
 
-\subsection{RQ1: Detection Effectiveness}
+\subsection{Evaluation Setup}
+\label{sec:evaluation-setup}
 
-\paragraph{Experiment design}
-To answer RQ1, we replay the six positive incident traces and the 10,000 materialized benign samples with the same verifier configuration.
-The positive traces contain oracle-boundary records, oracle-anomaly records, lending supply and borrow records, liquidation records, and context records needed to preserve replay state.
-The benign samples are case-aware hard negatives drawn from similar oracle and lending activity outside the incident paths.
-This design evaluates whether \tool can detect known failures without treating ordinary oracle updates, supply operations, or borrow transactions as attacks.
+We evaluate \tool with two datasets: a labelled dataset for detection behavior and a large-scale dataset for reports surfaced beyond the labelled incidents.
+Here, \emph{incident} denotes a manually validated historical oracle-consumption event, while \emph{report} denotes an output emitted by \tool after replay and evidence closure.
 
-\paragraph{Metrics}
-We report detection at three granularities.
-Case-level recall asks whether each historical incident is detected.
-Impact-transaction recall asks whether the materialized borrow and liquidation transactions in the positive traces are flagged.
-Log-level warning recall is computed over 470 positive semantic records, which include direct violation targets, collateral-enabling early-evidence records, and support-only context records.
-Only the first two categories are expected to raise warnings; the support-only records remain in the denominator to avoid a target-only recall metric.
-For benign data, we report false positives over 9,651 labelled benign samples; the remaining 349 unknown rows are excluded from the false-positive denominator.
+\noindent\textbf{Labelled dataset.}
+The labelled dataset contains 6 manually validated oracle-consumption incidents and 10,000 incident-matched hard benign logs.
+Table~\ref{tab:incidents} summarizes the labelled incidents, including their blockchains, failure categories, public loss estimates, and labelled semantic log evidence.
+The incident set spans four evaluated blockchains and three failure categories, and provides 470 semantic log records and 285 impact transactions.
+The benign set is sampled from oracle/lending surfaces that resemble the labelled incidents by oracle, protocol, topic, or trace shape.
+It is used to measure whether \tool avoids warning on normal oracle and lending activity that is intentionally close to the labelled incidents.
+
+\noindent\textbf{Large-scale dataset.}
+The second dataset spans four chains: Ethereum, BSC, Base, and Avalanche.
+The time window is January 1, 2022 to May 12, 2026.
+It contains 137,051,738 oracle-scope logs collected from price-feed and lending-related event surfaces.
+This dataset is used in RQ2 to assess large-scale reports surfaced beyond the labelled incidents.
 
 \begin{table}[t]
 \centering
-\caption{Log-level detection metrics.}
-\label{tab:rq1}
-\small
-\begin{tabular}{lr}
+\caption{Labelled incidents.}
+\label{tab:incidents}
+\scriptsize
+\setlength{\tabcolsep}{2.4pt}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{0.17\linewidth}>{\raggedright\arraybackslash}p{0.23\linewidth}>{\raggedleft\arraybackslash}p{0.13\linewidth}r@{}}
 \toprule
-Metric & Value \\
+Incident & Chain & Category & Loss & Logs \\
 \midrule
-All positive semantic records & 470 \\
-Incident warning alerts & 431 \\
-Incident-log warning recall & 91.70\% \\
-Wilson 95\% interval & 88.86\%--93.87\% \\
-Direct violation logs & 291/291 \\
-Collateral-enabling early-evidence logs & 140 \\
-Support-only context logs & 39 \\
-Benign false positives & 0/9,651 \\
-Labelled benign precision & 100.00\% \\
+Ploutos Money & Ethereum & Binding & \$388K & 4 \\
+Moonwell cbETH & Base & Transformation & \$1.78M & 124 \\
+Moonwell wrsETH & Base & Transformation & \$3.7M & 13 \\
+Blueberry & Ethereum & Transformation & \$1.36M & 2 \\
+Venus & BSC & Freshness & \$11M & 218 \\
+Blizz & Avalanche & Freshness & \$8.28M & 109 \\
+\midrule
+Total &  &  & \$26.51M & 470 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Metrics}
+For detection effectiveness, we use standard detection terms.
+At the incident level, a true positive (TP) is a labelled oracle-consumption incident that \tool reports.
+A false negative (FN) is a labelled incident that \tool misses.
+Incident-level recall is TP/(TP+FN).
+At the log level, incident-log recall is the fraction of labelled incident semantic logs that \tool reports or retains as failure evidence.
+Incident-log precision is the fraction of detected incident semantic logs among all semantic logs in the complete labelled traces.
+For the benign set, every flagged benign log is counted as a false positive (FP).
+This FP count applies to the warning channel; it does not promote a warning to a confirmed failure report.
+Because these measurements use different units, we report incident-log precision and the benign-log FP ratio separately.
+
+The evaluation separates four output units: labelled incidents and semantic logs, benign warnings, large-scale reports, and ablated stages.
+Actor-localization context is retained for explanation rather than evaluated as a standalone accuracy claim.
+
+Accordingly, we organize the study around four research questions that cover detection effectiveness, large-scale reporting, early evidence, and component necessity.
+\begin{list}{}{\leftmargin=0pt\labelwidth=0pt\itemindent=0pt\itemsep=0.15em\parsep=0pt\topsep=0.2em}
+    \item \textbf{RQ1 Detection effectiveness.} Does \tool detect labelled incidents and labelled incident semantic logs?
+    \item \textbf{RQ2 Large-scale reports.} What large-scale reports does \tool surface?
+    \item \textbf{RQ3 Early evidence.} How early does oracle-boundary evidence appear before downstream lending use?
+    \item \textbf{RQ4 Ablation.} Which semantic components are necessary?
+\end{list}
+
+\subsection{RQ1: Detection Effectiveness}
+
+To answer RQ1, we run \tool on the labelled dataset described in the evaluation setup.
+The incident set contains 6 labelled oracle-consumption incidents and 470 incident semantic logs.
+Among these logs, 431 are labelled as logs that \tool should detect.
+The benign set contains 10,000 benign logs selected from similar oracle and lending surfaces.
+Table~\ref{tab:rq1} reports the detection results.
+For the benign set, a source-missing warning is counted as a false positive because the input log is labelled benign.
+This is a conservative evaluation rule, not a claim that the warning is a confirmed failure report.
+
+\begin{table}[t]
+\centering
+\caption{Detection effectiveness on the labelled dataset.}
+\label{tab:rq1}
+\footnotesize
+\setlength{\tabcolsep}{2pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.43\linewidth}p{0.16\linewidth}>{\raggedleft\arraybackslash}p{0.33\linewidth}@{}}
+\toprule
+Measure & Unit & Result \\
+\midrule
+TP ratio in incidents & incident & 6/6 \\
+Recall in incident logs & log & 431/431 \\
+Precision in incident logs & log & 431/470 (91.70\%) \\
+FP ratio in benign logs & log & 349/10,000 (3.49\%) \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-Figure~\ref{fig:log-warning-breakdown} decomposes the same log-level denominator by case.
-The support-only records remain in the denominator but are not expected to raise warnings, which keeps the metric from becoming a trivial 100\% target-only recall.
+At the incident level, \tool detects all 6 labelled incidents.
+At the log level, \tool detects all 431 labelled incident logs, giving 431/431 recall.
+When measured against all 470 semantic logs in the complete labelled traces, the 431 detected incident logs give an incident-log precision of 431/470, or 91.70\%.
+The difference between 431 and 470 comes from incident logs that are retained to reconstruct the full trace but do not themselves provide enough semantic evidence for a failure report.
+We keep these logs in the denominator to avoid reporting only a perfect target-only result.
+Thus, the 91.70\% value is incident-log precision under the complete-trace denominator: it reflects the share of complete labelled-trace logs captured as replay evidence.
+
+The 6 incidents exercise different parts of the same evidence-closure design.
+For Binding failures, \tool must connect a protocol-side binding boundary to later lending impact, because the external feed itself may continue to report valid values.
+For Transformation failures, the signal is not a single abnormal topic; the replay record must bind wrapper, conversion, or governance evidence to derivative-asset borrow or liquidation behavior.
+For Freshness failures, a stale oracle marker is only security relevant when it is followed by collateral enabling supply and borrow impact under the same protocol state.
+These differences explain why the metric is reported over semantic logs rather than only over incident outcomes.
+
+For the benign set, \tool flags 349 of 10,000 benign logs, corresponding to a 3.49\% false-positive ratio.
+We count these rows as false positives because the logs occur in normal transactions, even though their local evidence forms a suspicious oracle-to-lending pattern.
+These rows are source-missing warnings rather than confirmed failure reports: their receipt and log evidence is available, but the involved contracts do not provide verified source code, so \tool cannot run source-level static semantic mining before the final replay check.
+Without source code, \tool cannot recover the protocol roles needed to decide whether the observed path is a real oracle-consumption failure or normal lending behavior.
+This false-positive pattern shows an engineering boundary of log-based runtime verification: logs and receipts can identify suspicious temporal paths, but source semantics are needed to separate benign protocol behavior from oracle-consumption failures.
+Therefore, the false positives do not invalidate the detection results; they show that verified source code is important for deploying \tool as a precise semantic checker.
+
+\begin{tcolorbox}[
+    colback=gray!10,
+    colframe=black,
+    arc=0mm,
+    boxrule=0.5pt
+]
+\paragraph*{Answer to RQ1}
+\tool detects all 6 labelled incidents and all 431 labelled incident logs, achieving 431/470 incident-log precision in the complete labelled traces (91.70\%).
+On 10,000 hard benign logs, \tool flags 349 false positives (3.49\%).
+\end{tcolorbox}
+
+\subsection{RQ2: Large-Scale Reports}
+
+To answer RQ2, we apply \tool beyond the labelled incidents and run the same evidence-closure pipeline on the large-scale dataset described in the evaluation setup.
+Because this dataset does not provide manual labels for every historical transaction, RQ2 is not a precision/recall experiment.
+Instead, it asks what remains after \tool applies the same oracle-consumption semantics used in RQ1.
+Unlike RQ1, source-missing candidate rows are not counted as large-scale reports.
+Large-scale reports are outputs emitted by \tool after source, trace, and log verification; they are not publicly labelled incidents.
+
+Figure~\ref{fig:dataset-funnel} gives the filtering path.
+The run starts from 137.1M oracle-scope logs on the four evaluated blockchains.
+Evidence closure retains rows that connect oracle-boundary evidence, downstream lending impact, actor consistency, temporal order, and a violated oracle-consumption constraint.
+This produces 3,712 candidate rows: 2,750 Binding rows, 752 Transformation rows, and 210 Freshness rows.
+Deterministic source, trace, and log verification excludes the 6 labelled incidents, leaving 34 large-scale reports.
 
 \begin{figure}[t]
     \centering
-    \includegraphics[width=\linewidth]{figures/eval_log_warning_breakdown.pdf}
-    \caption{Positive log-warning composition by case. Direct violation and collateral-enabling early-evidence logs are warning targets; support-only context logs are replay context but not warning targets.}
-    \label{fig:log-warning-breakdown}
+    \scriptsize
+    \begin{tikzpicture}[
+        stage/.style={draw=pipenormalborder, fill=pipenormalfill, line width=0.45pt},
+        outstage/.style={draw=pipeclosureborder, fill=pipeclosurefill, line width=0.45pt},
+        arr/.style={-{Latex[length=1.7mm]}, line width=0.55pt, draw=pipegray},
+        lab/.style={font=\scriptsize\itshape, fill=white, inner sep=1pt, text=pipegray},
+        txt/.style={align=center, font=\scriptsize}
+    ]
+        \path[stage, rounded corners=2pt]
+            (-3.55,0) -- (3.55,0) -- (3.22,-0.64) -- (-3.22,-0.64) -- cycle;
+        \node[txt, text width=6.3cm] at (0,-0.32) {\textbf{Oracle-Scope Logs}\\137,051,738};
+
+        \draw[arr] (0,-0.69) -- node[lab, right=0.04cm] {evidence closure} (0,-1.02);
+
+        \path[stage, rounded corners=2pt]
+            (-2.85,-1.08) -- (2.85,-1.08) -- (2.58,-2.38) -- (-2.58,-2.38) -- cycle;
+        \node[txt, text width=4.8cm] at (0,-1.73) {\textbf{Candidate Rows}\\3,712 total\\Binding 2,750 + Transformation 752\\+ Freshness 210};
+
+        \draw[arr] (0,-2.44) -- node[lab, right=0.04cm] {verify + exclude labelled incidents} (0,-2.84);
+
+        \path[outstage, rounded corners=2pt]
+            (-2.22,-2.90) -- (2.22,-2.90) -- (1.96,-4.08) -- (-1.96,-4.08) -- cycle;
+        \node[txt, text width=4.0cm] at (0,-3.49) {\textbf{Large-Scale Reports}\\34 total\\Binding 20 + Transformation 9\\+ Freshness 5};
+    \end{tikzpicture}
+    \caption{Large-scale report funnel. Counts show how oracle-scope logs are reduced to candidate rows and large-scale reports; layer widths are schematic rather than linearly scaled.}
+    \label{fig:dataset-funnel}
 \end{figure}
 
-\paragraph{Results and analysis}
-At case and transaction levels, \tool detects all six positive incidents and all 285 materialized impact transactions.
-This result alone is not sufficient, because a curated positive set can make recall look perfect.
-The log-level result is therefore more informative.
-Direct violation recall is 100\% because every oracle anomaly, borrow impact, or liquidation impact in the positive trace triggers the intended replay constraint.
-Incident-log warning recall includes direct violations and collateral-enabling supply logs, but it leaves support-only context logs in the denominator.
-This yields 431 warnings over 470 positive semantic records, or 91.70\%: 291 direct violations and 140 collateral-enabling early-evidence records are flagged, while 39 support-only records are intentionally not treated as warning targets.
-
-The six incidents exercise different parts of the same evidence-closure design.
-For feed-binding failures, \tool must connect a protocol-side binding boundary to later lending impact, because the external feed itself may continue to report valid values.
-For price-semantics failures, the signal is not a single abnormal topic; the replay record must bind wrapper or governance evidence to derivative-asset borrow or liquidation behavior.
-For freshness failures, a stale oracle marker is only dangerous when it is followed by collateral-enabling supply and borrow impact under the same protocol state.
-These differences explain why the metric is reported over semantic records rather than only over attack transactions.
-
-The benign result is also reported with the unresolved evidence separated.
-On 9,651 labelled benign samples, \tool produces no confirmed replayable attack false positives.
-The result should still be interpreted with the excluded evidence in mind: 349 rows remain unknown after materialization and are not used in the false-positive denominator.
-
-\paragraph{Answer to RQ1}
-\tool detects all six historical incidents and all 285 materialized impact transactions.
-At log level, it reports 431 warnings over 470 positive semantic records by combining 291 direct violations with 140 collateral-enabling early-evidence records.
-On the benign set, the false-positive count is zero over 9,651 labelled benign samples, while 349 unresolved rows are excluded from the false-positive denominator.
-
-\subsection{RQ2: Early Evidence Lead Time}
-
-\paragraph{Experiment design}
-To answer RQ2, we identify two timestamps for each positive case in the replay trace: the first dangerous oracle, configuration, or stale-price evidence, and the first downstream impact transaction.
-The first evidence point may be a canonical pre-impact transaction, such as an oracle-binding update or stale oracle marker, or a validated semantic marker when the local artifact does not canonicalize the boundary transaction.
-We keep these two statuses separate because they support different claims about deployable monitoring.
-
-\paragraph{Metrics}
-The primary metric is lead time, measured as the timestamp difference between the first dangerous evidence and the first downstream impact transaction.
-Cases with canonical pre-impact transactions can support a transaction-level early-evidence claim.
-Cases with semantic markers support retrospective detectability, but they are not used to claim that a concrete pre-impact transaction could have been automatically observed.
+Figure~\ref{fig:dataset-funnel} reports the large-scale report funnel, but the 34-report total alone does not show how much on-chain evidence those reports represent.
+Table~\ref{tab:rq2-deployment-evidence} therefore shows the combined evidence footprint across the labelled incidents and the large-scale reports.
+The first two columns keep the labelled incidents and large-scale reports separate.
+The remaining columns count the transactions and semantic logs that \tool associates with each failure category.
+This distinction is important because the 34 large-scale reports are compact output units, while the supporting evidence can span many later lending actions.
 
 \begin{table}[t]
 \centering
-\caption{Early evidence lead time.}
-\label{tab:lead}
-\small
-\begin{tabular}{llr}
+\caption{Labelled incidents, large-scale reports, and supporting evidence by failure category.}
+\label{tab:rq2-deployment-evidence}
+\footnotesize
+\setlength{\tabcolsep}{2pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.23\linewidth}rrrr@{}}
 \toprule
-Case & Status & Lead time (s) \\
+\shortstack[r]{Failure\\category} & \shortstack[r]{Labelled\\incidents} & \shortstack[r]{Reports\\(large-scale)} & \shortstack[r]{Evidence\\tx} & \shortstack[r]{Semantic\\logs} \\
 \midrule
-Ploutos & Pre-attack tx observed & 12 \\
-Moonwell cbETH & Pre-attack tx observed & 2 \\
-Moonwell wrsETH & Semantic marker only & 1 \\
-Blueberry & Semantic marker only & 63,971 \\
-Venus LUNA & Pre-attack tx observed & 471 \\
-Blizz LUNA & Pre-attack tx observed & 44,525 \\
+Binding & 1 & 20 & 62,176 & 62,299 \\
+Transformation & 3 & 9 & 145 & 308 \\
+Freshness & 2 & 5 & 191 & 370 \\
+\midrule
+\textbf{Total} & \textbf{6} & \textbf{34} & \textbf{62,512} & \textbf{62,977} \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\paragraph{Results and analysis}
-Table~\ref{tab:lead} reports the first dangerous evidence observed in each case.
-Four cases have a canonical pre-impact transaction hash.
-Two cases use validated semantic markers whose boundary transaction is not canonicalized in the local trace; we report them separately and do not claim a universal early warning.
-The lead-time result should be interpreted as early evidence, not guaranteed prevention.
-In Ploutos and Moonwell cbETH, the oracle boundary and first impact are close in time.
-In Venus and Blizz, the stale marker appears minutes to hours before the first materialized borrow impact.
-For Moonwell wrsETH and Blueberry, the local trace contains semantic markers rather than a canonical boundary transaction hash, so they are excluded from any claim that a concrete pre-impact transaction could have been automatically observed.
+Table~\ref{tab:rq2-deployment-evidence} shows that the large-scale run produces evidence across all three failure categories rather than only matching the 6 labelled incidents.
+Binding contributes the largest evidence footprint: one persistent binding state can affect many later supply, borrow, liquidation, and market-entry actions, so the 20 large-scale reports expand to 62,176 evidence transactions and 62,299 semantic logs.
+Transformation produces fewer reports and evidence rows because \tool requires source or trace evidence to distinguish a security-relevant missing conversion term from normal wrapper, rate, or decimal scaling.
+Freshness is similarly conservative: \tool keeps five large-scale reports only when feed-specific metadata and later lending impact support the Freshness constraint.
 
-This distinction is important for operational interpretation.
-A pre-impact boundary transaction means that a deployed monitor could have observed a concrete transaction before the first materialized impact.
-A semantic marker means that the replay trace contains enough evidence to explain the failure, but the artifact does not establish a canonical transaction-level warning point.
-Short lead times, such as Ploutos and Moonwell cbETH, are still useful for forensic reconstruction and runtime alerting, but they should not be presented as evidence that a protocol operator had enough time to intervene.
+The main RQ2 result is therefore not that these 34 reports are newly confirmed attacks.
+Instead, RQ2 serves two evaluation purposes.
+Figure~\ref{fig:dataset-funnel} shows that \tool can reduce a large oracle-scope dataset to a small set of interpretable oracle-consumption states.
+Table~\ref{tab:rq2-deployment-evidence} shows that those states retain enough transaction- and log-level evidence for follow-up analysis.
+This is the role of RQ2 in the evaluation: it demonstrates large-scale utility, while RQ1 measures labelled detection behavior.
 
-\paragraph{Answer to RQ2}
-\tool observes pre-impact dangerous evidence for four of the six cases, with lead times ranging from 2 seconds to 44,525 seconds.
-The remaining two cases are supported by validated semantic markers rather than canonicalized pre-impact transactions, so we report them as evidence of detectability but not as guaranteed early-warning opportunities.
+\begin{tcolorbox}[
+    colback=gray!10,
+    colframe=black,
+    arc=0mm,
+    boxrule=0.5pt
+]
+\paragraph*{Answer to RQ2}
+\tool surfaces 34 large-scale reports beyond the labelled incidents, covering all three failure categories.
+Together, the labelled incidents and large-scale reports are supported by 62,512 evidence transactions and 62,977 semantic logs.
+\end{tcolorbox}
 
-\subsection{RQ3: Actor Localization}
+\subsection{RQ3: Early Evidence by Category}
 
-\paragraph{Experiment design}
-To answer RQ3, we collect the actor-bearing fields from replay records that participate in violated borrow or liquidation constraints.
-Depending on the case, these fields include borrower, liquidator, transaction sender, recipient, or attacker-contract roles.
-We compare the resulting candidate set against the known impact-role actors recorded in the case manifest.
+To answer RQ3, we measure whether \tool observes oracle-boundary evidence before the corresponding lending use.
+For each labelled incident or large-scale report, the interval starts at the first oracle-boundary evidence and ends at the first downstream lending use.
+We apply this measurement to both output groups: the 6 labelled incidents and the 34 large-scale reports from RQ2.
+For labelled incidents, the interval is an early-evidence lead time relative to the incident trace.
+For large-scale reports, it is an observable time window between a surfaced oracle condition and later lending use; it is not a claim that every report was exploited or preventable.
 
-\paragraph{Metrics}
-We report the number of known impact actors, the number of localized candidates, and the number of matched actors for each case.
-The metric evaluates role coverage in the materialized traces: a match means that the tool recovered the on-chain account appearing in an impact role.
-It does not measure off-chain identity resolution or final fund-recipient tracing.
+Table~\ref{tab:rq3-temporal} reports the number of labelled incidents and large-scale reports in each failure category, followed by the minimum, mean, and maximum interval.
+The downstream lending use may be a supply, borrow, liquidation, market entry, or trace-confirmed oracle consumption, depending on the failure category.
+We aggregate timing by failure category because the expected response window is different for Binding, Transformation, and Freshness.
+The table keeps the labelled and large-scale counts separate, so the denominator is explicit: 6 labelled incidents plus 34 large-scale reports.
 
 \begin{table}[t]
 \centering
-\caption{Actor localization.}
-\label{tab:actors}
-\small
-\begin{tabular}{lrrr}
+\caption{Temporal evidence intervals across labelled incidents and large-scale reports. Intervals measure from the first oracle-boundary evidence to the first downstream lending use.}
+\label{tab:rq3-temporal}
+\setlength{\tabcolsep}{1pt}
+\footnotesize
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}Xrrrrrr@{}}
 \toprule
-Case & Known actors & Candidates & Matched \\
+\shortstack[l]{Failure\\category} & \shortstack[r]{Labelled\\incidents} & \shortstack[r]{Reports\\(large-scale)} & Total & Min & Mean & Max \\
 \midrule
-Ploutos & 1 & 1 & 1 \\
-Moonwell cbETH & 14 & 14 & 14 \\
-Moonwell wrsETH & 2 & 2 & 2 \\
-Blueberry & 2 & 2 & 2 \\
-Venus LUNA & 12 & 12 & 12 \\
-Blizz LUNA & 24 & 24 & 24 \\
+Binding & 1 & 20 & 21 & 0s & 5.5s & 41s \\
+Transformation & 3 & 9 & 12 & 0s & 1h29m & 17h46m \\
+Freshness & 2 & 5 & 7 & 7m51s & 12h33m & 1d22h \\
 \midrule
-Total & 55 & 55 & 55 \\
+Total & 6 & 34 & 40 & -- & -- & -- \\
 \bottomrule
-\end{tabular}
+\end{tabularx}
 \end{table}
 
-\paragraph{Results and analysis}
-Across the six cases, the case manifest contains 55 known impact actors, and \tool reports all 55 as candidates.
-This should not be read as legal attribution or full profit tracing.
-The metric evaluates whether the replay constraints identify the on-chain accounts that appear in impact roles, such as borrower or liquidator.
-It does not prove off-chain identity, nor does it guarantee that the first candidate is the ultimate beneficiary after swaps, bridges, or MEV payments.
+Table~\ref{tab:rq3-temporal} shows that early evidence is strongly category-dependent.
+Binding outputs have short intervals: the 21 Binding outputs have a mean interval of 5.5 seconds and a maximum of 41 seconds.
+This happens because a binding mistake is usually consumed soon after the affected market reads the configured feed.
+Transformation outputs have a wider spread.
+Their mean interval is 1 hour and 29 minutes, with a maximum of 17 hours and 46 minutes, because an incorrect pricing path may be configured first and consumed later by a borrow, liquidation, or trace-confirmed oracle read.
 
-The result depends on semantic role binding.
-ABI decoding can reveal that an event contains an address, but it does not say whether that address is a borrower, liquidator, recipient, market, asset, feed, or implementation contract.
-\tool treats actor localization as a replay output: once a violated constraint reaches a borrow or liquidation impact, the actor-bearing fields in that impact record become the candidate set.
-This makes the metric suitable for incident triage and reproducible on-chain attribution, while leaving beneficiary tracing outside the scope of the experiment.
+Freshness provides the longest observable window.
+The seven Freshness outputs have a mean interval of 12 hours and 33 minutes, and the longest interval reaches one day and 22 hours.
+This result matches the failure model: a stale or near-boundary oracle value can persist before a later supply, borrow, or liquidation consumes it.
+Thus, Binding and Transformation mainly support immediate semantic detection, while Freshness is the category where \tool most clearly exposes a pre-use evidence window.
 
-\paragraph{Answer to RQ3}
-\tool matches all 55 known impact-role actors across the six cases.
-This result shows that source-derived log roles are sufficient to recover borrower and liquidation actors in the materialized traces, but it should not be interpreted as off-chain identity resolution or complete profit-flow attribution.
+From an engineering perspective, these intervals indicate what type of operational response a protocol team can realistically use.
+Second-level intervals are most useful for automated monitoring, transaction-time checks, and post-deployment regression alarms, because a human operator is unlikely to intervene before the first lending use.
+Hour-level freshness intervals are different: they can give maintainers time to inspect oracle status, pause an affected market, adjust risk parameters, or repair a feed before the stale or near-boundary value is consumed by later lending actions.
+Thus, RQ3 does not claim guaranteed prevention; it characterizes when the evidence becomes visible and what response window a protocol team could plausibly use.
+
+The Venus and Blizz incidents illustrate why this timing matters.
+For Venus, broader oracle-scope reconstruction for the labelled Freshness incident finds a boundary at block 17,734,458, which is 3,203 blocks earlier than the conservative local stale marker; the same boundary precedes an early supply by 78 seconds and an early borrow by about 2 hours.
+For Blizz, the trace contains 45 stale-window semantic records before the configured sample deposit, including same-actor early supply and borrow evidence.
+These records are not counted as RQ2 large-scale reports, but they show that \tool can surface earlier evidence within the same labelled failure episode.
+More generally, the intervals in Table~\ref{tab:rq3-temporal} should be read as observable evidence windows rather than guaranteed prevention time.
+
+\begin{tcolorbox}[
+    colback=gray!10,
+    colframe=black,
+    arc=0mm,
+    boxrule=0.5pt
+]
+\paragraph*{Answer to RQ3}
+\tool exposes oracle-boundary evidence before downstream lending use.
+Seconds-level intervals support automated checks, while hour-level freshness intervals give maintainers time to inspect feeds, pause markets, or adjust risk parameters.
+\end{tcolorbox}
 
 \subsection{RQ4: Ablation Study}
 
-\paragraph{Experiment design}
-To answer RQ4, we rerun the same positive traces and benign samples under four ablated variants.
-Each variant removes one part of the DSC-Guard evidence pipeline while preserving the same input artifacts.
-The ABI-only parser decodes event fields without semantic role binding; the topic-only raw filter uses event topics without source-derived roles; the oracle-boundary-only variant observes oracle-side evidence without lending impact; and the impact-only variant observes lending impact without oracle-boundary evidence.
-
-\paragraph{Metrics}
-We compare the variants using replayable case recall, impact-transaction recall, actor recall, and benign warning rate.
-These metrics are intentionally the same as in RQ1 and RQ3 so that improvements cannot be attributed to a different dataset or denominator.
-The goal is not to reproduce full prior systems, but to isolate whether log semantics and evidence closure are necessary for this failure model.
+To answer RQ4, we rerun the evaluation after removing one method component at a time.
+The ablation uses both datasets from the evaluation setup.
+For each variant, Table~\ref{tab:ablation} reports the labelled-dataset effect, the large-scale effect, and the component-level interpretation.
+This avoids a binary incident-level ablation: a variant may still observe many logs, but fail to produce source-backed oracle-consumption reports.
 
 \begin{table*}[t]
 \centering
-\caption{Ablation study.}
+\caption{Ablation over labelled and large-scale datasets.}
 \label{tab:ablation}
-\small
-\begin{tabular}{lrrrr}
+\scriptsize
+\setlength{\tabcolsep}{2.2pt}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.14\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}rrrrr>{\raggedright\arraybackslash}p{0.14\linewidth}@{}}
 \toprule
-Variant & Case recall & Impact tx recall & Actor recall & Benign warning rate \\
+Variant & Removed component & \shortstack[r]{Labelled\\incidents} & \shortstack[r]{Retained\\incident logs} & \shortstack[r]{Benign logs\\filtered} & \shortstack[r]{Large-scale\\reports} & \shortstack[r]{Retained\\large-scale logs} & Interpretation \\
 \midrule
-Full \tool & 6/6 & 285/285 & 55/55 & 14/10,000 \\
-ABI-only parser & 0/6 & 0/285 & 0/55 & 9,641/10,000 \\
-Topic-only raw filter & 0/6 & 0/285 & 0/55 & 10,000/10,000 \\
-Oracle boundary only & 0/6 & 0/285 & 0/55 & 10,000/10,000 \\
-Impact only & 0/6 & 0/285 & 0/55 & 0/10,000 \\
+Full \tool & None & 6/6 & 431/470 & 9,651/10,000 & 34/34 & 62,977/62,977 & Complete pipeline \\
+w/o source-to-log role binding & Asset/feed/market role binding & 0/6 & 470/470 & 359/10,000 & 0/34 & 0/62,977 & Event shape is insufficient \\
+w/o evidence closure & Downstream lending linkage & 0/6 & 6/470 & 0/10,000 & 0/34 & 0/62,977 & Oracle logs alone are too broad \\
+w/o source and trace verification & Source and trace verification & 6/6 & 431/470 & 9,651/10,000 & 0/34 & 62,977/62,977 & Cannot reject normal candidates \\
+w/o temporal order or actor consistency & Temporal order and actor consistency & 0/6 & 291/470 & 0/10,000 & 0/34 & 62,977/62,977 & No causal proof \\
+w/o category constraints & Three category constraints & 0/6 & 470/470 & 0/10,000 & 0/34 & 62,977/62,977 & Generic correlation is insufficient \\
 \bottomrule
 \end{tabular}
+}
 \end{table*}
 
-Figure~\ref{fig:ablation-heatmap} visualizes the same ablation results as normalized rates.
-It highlights that high replayable recall requires both semantic binding and evidence closure; topic-only and oracle-only variants see many benign warnings without producing replayable attack evidence.
+Figure~\ref{fig:ablation-heatmap} visualizes the same results as normalized rates.
+Its rows use shortened labels for space, and each row corresponds to the matching variant in Table~\ref{tab:ablation}.
+Each cell normalizes the corresponding incident-level, report-level, or retained-log value.
+The incident/report columns and benign-log filtering are effectiveness measures.
+The retained-log columns are diagnostic volume measures: a high retained-log value without labelled incidents or large-scale reports indicates correlation without enough semantics to satisfy the closure predicate.
 
 \begin{figure}[t]
     \centering
     \includegraphics[width=\linewidth]{figures/eval_ablation_heatmap.pdf}
-    \caption{Ablation heatmap. Removing semantic role binding or evidence closure eliminates replayable detection or produces high benign-warning volume.}
+    \caption{Ablation heatmap over labelled and large-scale outputs and retained logs. Retained-log cells are diagnostic volume measures rather than standalone correctness metrics.}
     \label{fig:ablation-heatmap}
 \end{figure}
 
-\paragraph{Results and analysis}
-Table~\ref{tab:ablation} compares \tool with four read-only baselines.
-The baselines intentionally remove semantic binding components while preserving the same positive and benign datasets.
-The ablation highlights why the method needs log semantics rather than topics alone.
-Topic-only and oracle-boundary-only baselines can observe oracle-like logs, but they cannot bind those logs to downstream lending impacts and therefore generate many warnings without replayable attack evidence.
-The impact-only baseline observes borrow or liquidation events but cannot distinguish ordinary lending from oracle-consumption failure.
-The ABI-only parser decodes event shapes but lacks asset/feed/actor/collateral semantics, so it cannot replay the constraints.
-The full system is the only variant that connects oracle boundary, semantic anomaly, downstream lending impact, actor field, and temporal order.
+Table~\ref{tab:ablation} shows that observing logs is not the same as reporting a failure.
+Without source-to-log role binding, the variant sees all incident logs but cannot report any labelled incident.
+Without evidence closure, only the oracle-boundary incident markers remain and no large-scale report is produced.
+Without source and trace verification, normal wrapper, scaling, and source-missing candidates cannot be discharged.
 
-The failure modes differ by baseline.
-ABI-only parsing preserves typed fields but loses the role information required to decide whether a decoded address is an oracle feed, an affected asset, or an impact actor.
-Topic-only and oracle-boundary-only variants observe many oracle-shaped logs, which explains their high benign-warning volume, but they cannot prove downstream lending impact.
-The impact-only variant avoids those oracle-side warnings but collapses into ordinary lending monitoring, so it cannot distinguish a valid borrow from a borrow enabled by incorrect oracle consumption.
+The remaining variants show why causal structure and category constraints are also required.
+Removing temporal order, actor consistency, or the constraints for the three failure categories still leaves many logs and candidate rows, but none becomes a source-backed oracle-consumption report.
+Thus the full system is necessary not because it observes more raw logs, but because it turns logs into source-backed evidence that satisfies the closure predicate.
 
-\paragraph{Answer to RQ4}
-The ablation shows that no single observable layer is sufficient.
-Replayable detection requires semantic role binding, oracle-boundary evidence, downstream lending impact, actor fields, and temporal order; removing any of these components either eliminates positive recall or produces many non-replayable benign warnings.
+\begin{tcolorbox}[
+    colback=gray!10,
+    colframe=black,
+    arc=0mm,
+    boxrule=0.5pt
+]
+\paragraph*{Answer to RQ4}
+Effective detection requires source-to-log role binding, evidence closure, source and trace verification, temporal order, actor consistency, and constraints for the three failure categories.
+Removing any component either loses labelled incidents or expands the large-scale output into non-actionable outputs.
+\end{tcolorbox}
 
 \section{Discussion}
 \label{sec:discussion}
 
-\subsection{Scope and Generality}
-
-The evaluation covers six incidents and three failure classes.
-This does not make \tool a universal oracle-attack detector, but it demonstrates that the same log-replay architecture applies beyond one feed collapse.
-The common abstraction is not Chainlink-specific logs.
-It is the evidence closure from oracle boundary or anomaly to protocol impact.
-
+\iffalse
 \subsection{Engineering Implications}
 
-The results have three implications for developers of oracle-consuming lending protocols and analysis tools.
-First, event design affects post-deployment analyzability: explicit oracle-binding, wrapper-update, market-entry, borrow, and liquidation events make evidence closure replayable, whereas silent configuration changes force tools to rely on incomplete traces.
-Second, ABI-level decoding is not enough for semantic monitoring, because the same address-typed field may represent an asset, feed, borrower, liquidator, implementation, or market contract.
-Third, oracle validation should be enforced at the consumer boundary; even when an external feed reports data successfully, the lending protocol can still consume it with incorrect identity, composition, or freshness semantics.
+The results have three implications for developers of oracle-consuming lending protocols and for tools that monitor them after deployment.
+First, event design affects post-deployment analyzability.
+Explicit events for oracle binding, wrapper updates, market entry, borrowing, and liquidation make evidence closure replayable.
+Silent configuration changes leave tools with incomplete traces.
+Second, syntactic log decoding is not enough for semantic monitoring, because the same address-typed field may represent an asset, feed, borrower, liquidator, implementation, or market contract.
+Third, oracle validation should be enforced at the consumer boundary; even when an external feed reports data successfully, the lending protocol can still consume it with incorrect identity, transformation, or freshness semantics.
+The early-evidence results further suggest that the operational response depends on the failure category.
+Second-level evidence is mainly useful for automated checks and regression alarms, whereas hour-level Freshness windows may give maintainers time to inspect feeds, pause affected markets, or adjust risk parameters.
+\fi
 
-\subsection{Multi-Contract Interactions}
+\subsection{Scope}
 
-DeFi incidents often span proxies, oracles, lending markets, governance executors, and ERC20 tokens.
-\tool represents multi-contract interactions through protocol-level semantic roles rather than a single-contract state machine.
-For example, a stale oracle marker may come from a feed contract, a supply log from a market token, and a borrow log from a lending market.
-The replay state connects them by asset identity, actor, temporal order, and protocol cluster.
-This avoids global state explosion, but it depends on the availability and correctness of the selected evidence closure.
-The approach is therefore suitable for bounded incident reconstruction and monitoring of known failure classes, not for whole-chain compositional verification.
+The evaluation covers 6 labelled incidents and three failure categories.
+This does not make \tool a universal oracle-attack detector.
+The paper studies a bounded set of lending-protocol software failures where a consumer-side fault in asset identity, price transformation, or temporal validity reaches downstream lending behavior.
+The common abstraction is not Chainlink-specific logs or a single incident pattern; it is the closure predicate over oracle-boundary evidence, downstream lending impact, actor consistency, temporal order, and a violated oracle-consumption constraint.
 
-\subsection{Generality and Porting Effort}
+\iffalse
+\subsection{Generality and Porting}
 
-\tool is expected to generalize to unseen incidents within the three modeled failure classes, provided that the required evidence is observable in logs.
-For example, a new stale-collateral incident in a Compound- or Aave-like lending market can reuse the freshness-handling constraint if the trace exposes an oracle stale marker, collateral supply, borrow impact, actor field, and temporal order.
-Similarly, a new feed-binding failure can reuse the identity-mismatch constraint once the protocol's asset, feed, and lending-impact logs are bound to semantic roles.
-In this setting, generalization is not based on memorizing the six cases; it comes from replaying the same failure-class invariant over a new protocol trace.
+The evaluation suggests that the replay architecture can be ported within the three modeled failure categories when the required logs and source-derived roles are available.
+For example, a new Freshness incident in a Compound- or Aave-style lending market can reuse the Freshness constraint.
+The trace must expose an oracle stale marker, collateral supply, borrow impact, actor field, and temporal order.
+Similarly, a new Binding failure can reuse the identity-mismatch constraint once the protocol's asset, feed, and lending-impact logs are bound to semantic roles.
+In this setting, generalization is not based on memorizing the 6 incidents; it comes from replaying the same failure-category constraint over a new protocol trace.
 
-Porting to a new protocol still requires engineering work.
-The main task is semantic role binding: identifying which events or decoded receipt flows represent oracle boundaries, supply or mint actions, borrow actions, liquidation actions, assets, feeds, markets, actors, and amounts.
+Porting still requires engineering work.
+The main task is semantic role binding: identifying which events or receipt flows represent oracle boundaries, supply or mint actions, borrow actions, liquidation actions, assets, feeds, markets, actors, and amounts.
 For protocols in a familiar lending family, this is mostly mapping existing event schemas to the roles already used by the replay engine.
-For derivative-asset or oracle-wrapper designs, the analyst must also confirm the intended price-composition invariant, because the correct formula may be protocol-specific.
-When source code, ABI metadata, or protocol-level events are missing, the tool can still preserve receipt-flow evidence, but the case may be downgraded to incomplete or unknown rather than treated as a fully replayable detection.
+For derivative-asset or oracle-wrapper designs, the analyst must also confirm the intended price-transformation constraint, because the correct formula may be protocol-specific.
+When source code, ABI metadata, or protocol-level events are missing, \tool preserves receipt-flow evidence but marks the candidate incomplete rather than fully replayable.
 
-\tool does not automatically detect arbitrary new oracle-consumption failure classes.
-If a future incident violates a business invariant not covered by feed identity, price composition, freshness, or bad-collateral borrowing, a new replay constraint must be specified.
-The reusable part is the pipeline: source mining, ABI/log binding, ordered replay trace generation, K-style constraint checking, and actor extraction.
-We therefore report the required engineering tasks rather than claiming a fixed number of person-hours; a controlled time-and-motion study of porting effort is left for future work.
-
-\subsection{Logs-Only Blind Spot}
-
-The strongest limitation is that not every state change emits a log.
-If a protocol changes an oracle path silently through an internal call or stores a value without emitting an event, a log-driven state machine can miss the transition.
-Source-code mining can reveal that such silent transitions exist, but the runtime trace may still be incomplete.
-Therefore, \tool should be used as a log-semantics replay tool, not as a sound complete verifier for all EVM state.
+\tool does not automatically detect arbitrary new oracle-consumption failure categories.
+If a future incident violates a consumer-side requirement not covered by asset identity, price transformation, temporal validity, or downstream lending impact, a new replay constraint must be specified.
+Beyond lending, price-oracle consumers also include derivative protocols, stablecoin minting and redemption systems, vault accounting, prediction markets, and reserve checks.
+Extending \tool to those domains is future work because each domain needs new impact roles, constraints, and benign validation data.
+Randomness, automation, and cross-chain messaging are outside the present price-oracle model and would require different boundary events and downstream impacts.
+\fi
 
 \subsection{Threats to Validity}
 
-The positive set is curated from known incidents, so the case-level recall should not be interpreted as population-level recall over all DeFi failures.
-The benign set is stronger than random negatives because it is case-aware, but 349 rows remain unknown after materialization.
-We exclude those rows from the false-positive denominator and report the labelled benign denominator separately.
+The incident set is curated from publicly documented incidents, so the incident-level recall should not be interpreted as population-level recall over all DeFi failures.
+The benign set is stronger than random negatives because it is incident-matched, but 349 benign logs are still counted as false positives in the warning channel in RQ1.
+We report these warning-channel false positives separately from confirmed failure reports because they arise from missing source or ABI semantics, not from a completed replay violation.
 The benign set also should not be interpreted as a representative sample of all deployed DeFi protocols.
-It covers the four chains and oracle/lending surfaces connected to the evaluated cases, and its purpose is to test whether \tool avoids warnings on logs that resemble the positive incidents without closing the oracle-consumption failure loop.
+It covers the four evaluated blockchains and oracle/lending surfaces connected to the evaluated incidents, and its purpose is to test whether \tool avoids warnings on logs that resemble the labelled incidents without satisfying the closure predicate.
+The 34 large-scale reports are also not independently confirmed public incidents.
+They are reports surfaced by \tool that satisfy the paper's source, trace, log, and replay requirements, and they are intended for follow-up analysis rather than for estimating population-level attack frequency.
 Some loss estimates are partial.
-For example, Ploutos uses receipt-flow impact rather than fully ABI-decoded protocol loss, and Blizz's known borrowed USD covers 76.15\% of the public loss reference.
+
+\subsection{Limitation}
+
+The approach has two main limitations.
+First, \tool verifies protocol-level event relations using a selected closure predicate rather than reconstructing global contract state.
+It is therefore limited to the modeled oracle-consumption categories and cannot provide whole-chain compositional verification or detect arbitrary oracle attacks.
+Second, it depends on observable runtime evidence.
+Silent internal calls or state updates without emitted events can leave traces incomplete, even when source-code mining identifies the transition.
+\tool should therefore be viewed as a log-based runtime verification tool, not as a sound and complete verifier of all contract state.
 
 \section{Related Work}
 \label{sec:related}
 
 \paragraph{Smart-contract analysis and formal verification}
 Smart-contract research has long treated contract security as a program-analysis, verification, and tooling problem.
-Static and hybrid analyzers recover contract-level properties from source code, bytecode, or intermediate representations, including Slither's Solidity analysis \cite{feist2019slither}, precise EVM control-flow reconstruction \cite{pasqua2023cfg}, heterogeneous vulnerability learning \cite{cai2024finegrained}, and empirical studies of Solidity bug fixes \cite{wang2023soliditybugfixes}.
-Formal approaches provide EVM or Solidity semantics, model checking, and temporal property checking, including KEVM \cite{hildenbrandt2018kevm}, Solidity executable semantics \cite{jiao2020semantic}, ZEUS \cite{kalra2018zeus}, VeriSol \cite{wang2019formal}, FairCon \cite{liu2020towards}, and SmartPulse \cite{stephens2021smartpulse}; recent surveys and JSS studies summarize this broader vulnerability-detection landscape \cite{vidal2024slr,iuliano2026slr,soud2025soley,chang2026codespeak}.
+Static and hybrid analyzers recover contract-level properties from source code, bytecode, or intermediate representations.
+Examples include Slither's Solidity analysis \cite{feist2019slither}, bytecode CFG recovery \cite{pasqua2023cfg}, heterogeneous vulnerability learning \cite{cai2024finegrained}, and empirical studies of Solidity bug fixes \cite{wang2023soliditybugfixes}.
+Formal approaches provide executable smart-contract semantics, model checking, and temporal property checking.
+Examples include Solidity executable semantics \cite{jiao2020semantic}, ZEUS \cite{kalra2018zeus}, VeriSol \cite{wang2019formal}, FairCon \cite{liu2020towards}, and SmartPulse \cite{stephens2021smartpulse}.
+Recent surveys and JSS studies summarize the broader smart-contract analysis landscape \cite{vidal2024slr,iuliano2026slr,soud2025soley,chang2026codespeak}.
 These works are closest to \tool in their use of source semantics and formal reasoning, but they primarily target generic contract vulnerabilities, complete language semantics, or contract-local temporal properties.
 \tool instead uses static analysis to derive log roles and then checks historical oracle-consumption evidence across protocol contracts.
 
 \paragraph{Oracle, DeFi price security, and protocol-composition analysis}
 Oracle and DeFi security studies have examined both oracle infrastructure and price-manipulation behavior.
-Early work characterizes blockchain oracle designs and risks, including authenticated data feeds, trustworthy oracle architectures, Chainlink usage, and DeFi oracle deployment practices \cite{zhang2016town,al2020trustworthy,kaleem2021demystifying,liu2021first}; DArcher studies on-chain/off-chain synchronization bugs in decentralized applications \cite{zhang2021dharcher}.
-For detection, VeriOracle identifies unexpected price-feed usage from smart-contract source code \cite{mo2023toward}, while DeFiRanger, DeFiScope, and DeFiTainter target price manipulation, inferred price models, or manipulation vulnerabilities in DeFi protocols \cite{wu2021defiranger,zhong2025defiscope,kong2023defitainter}.
-Other studies analyze flash-loan attacks, MEV, front-running, high-frequency trading, automated economic-security analysis, and profit-generating transaction discovery \cite{qin2021attacking,daian2020flash,torres2021frontrunner,zhou2021high,babel2021clockwork,zhou2021just}.
-These works mostly reason about source-level feed misuse, market-side price movement, transaction-level token flows, or global compositional economics.
-\tool is complementary: the external price may be valid, but the lending consumer violates identity, composition, or freshness semantics, and the evidence must connect oracle-boundary logs to downstream lending impact.
+Systematization studies characterize DeFi primitives, protocol categories, security risks, and real incidents~\cite{werner2021sokdefi,zhou2022sokdefiattacks}.
+Early work characterizes blockchain oracle designs and risks, including authenticated data feeds, trustworthy oracle architectures, Chainlink usage, and DeFi oracle deployment practices \cite{zhang2016town,al2020trustworthy,zhao2022trustworthy,kaleem2021demystifying,liu2021first}.
+DArcher studies on-chain/off-chain synchronization bugs in decentralized applications \cite{zhang2021dharcher}.
+For detection, VeriOracle identifies unexpected price-feed usage from smart-contract source code \cite{mo2023toward}.
+DeFiRanger, DeFiScope, and DeFiTainter target price manipulation, inferred price models, or manipulation vulnerabilities in DeFi protocols \cite{wu2021defiranger,zhong2025defiscope,kong2023defitainter}.
+Other studies analyze flash-loan attacks, MEV and front-running, high-frequency trading, and profit-generating transaction discovery \cite{qin2021attacking,daian2020flash,torres2021frontrunner,zhou2021high,babel2021clockwork,zhou2021just}.
+These works mostly reason about source-level feed misuse, market-side price movement, transaction-level token flows, or cross-protocol economic effects.
+\tool is complementary: the external price may be valid, but the lending consumer violates identity, transformation, or freshness semantics, and the evidence must connect oracle-boundary logs to downstream lending impact.
 
 \paragraph{Log analysis and blockchain forensic evidence}
-Classical log-analysis research studies parsing, template inference, anomaly detection, and reliability engineering over system logs \cite{he2021survey,he2017drain,le2022log}.
-Representative techniques include semantic log parsing \cite{huo2021semparser}, n-gram parsing \cite{dai2020logram}, robust log anomaly detection \cite{zhang2019robust}, and deep-learning-based sequence anomaly detection \cite{du2017deeplog}.
-These methods usually operate on textual or semi-structured system logs, whereas EVM logs are typed receipt records with indexed topics, ABI-encoded fields, transaction order, and emitting contracts.
+Traditional log-analysis research studies parsing, template inference, anomaly detection, and reliability engineering over system logs \cite{he2021survey,he2017drain,le2022log}.
+Representative techniques include semantic log parsing \cite{huo2021semparser}, n-gram parsing \cite{dai2020logram}, robust log anomaly detection \cite{zhang2019robust}, and deep sequence anomaly detection \cite{du2017deeplog}.
+Formal-methods and runtime-verification work has also used event logs as the analysis substrate instead of requiring online instrumentation~\cite{barringer2010eventlogs}.
+These methods usually operate on textual or semi-structured system logs.
+Blockchain receipt logs are instead typed records with indexed topics, ABI-encoded fields, transaction order, and emitting contracts.
 However, ABI-only blockchain log parsing still recovers field values rather than semantic roles: an address may be an actor, asset, feed, market, proxy, implementation, or recipient.
-\tool therefore treats logs as forensic evidence only after source-derived role binding and evidence closure, producing replayable semantic records rather than raw topic matches or transaction-level token-balance summaries.
+\tool therefore treats logs as forensic evidence only after source-derived role binding and evidence closure, producing checkable semantic records rather than raw topic matches or transaction-level token-balance summaries.
 
 \section{Conclusion}
 
-This paper presents \tool, a semantic log replay tool for detecting price-oracle consumption failures in EVM lending protocols.
-By narrowing the scope from general DON attacks to feed-binding, price-composition, and freshness-handling failures, the method becomes empirically testable and technically precise.
-On six historical incidents and 10,000 case-aware benign samples, \tool detects all known incidents and impact transactions, achieves 91.70\% incident-log warning recall, and produces no false positives among 9,651 labelled benign samples.
-The ablation study shows that raw topics, ABI-only parsing, and single-side oracle or impact visibility are insufficient without semantic binding and replay constraints.
-The method is not a complete EVM verifier and cannot see unlogged state changes, but it provides a practical software-engineering technique for reconstructing and checking oracle-consumption behavior from historical smart-contract logs.
+This paper presented \tool, a log-based runtime verification tool for detecting price-oracle consumption failures in smart-contract lending protocols.
+The central idea is that the suspicious behavior is often not visible in the oracle feed alone.
+It emerges when boundary evidence, downstream lending use, role binding, temporal order, and the violated constraint are interpreted together.
+This framing narrows the contribution from general oracle-attack detection to three software-engineering failure categories in oracle consumers: Binding, Transformation, and Freshness.
+
+The evaluation supports this narrower claim on two datasets.
+On the labelled dataset, \tool detects all 6 labelled incidents and all 431 labelled incident logs, covering 431 of 470 semantic logs in the complete labelled traces, while filtering 9,651 of 10,000 hard benign logs.
+On the large-scale dataset, \tool starts from 137,051,738 oracle-scope logs and surfaces 34 large-scale reports beyond the labelled incidents.
+Across the 6 labelled incidents and 34 large-scale reports, the results are supported by 62,512 evidence transactions and 62,977 semantic logs.
+The temporal analysis shows that oracle-boundary evidence can precede downstream lending use, especially in the Freshness category where maintainers may have hour-level evidence windows.
+The ablation study further shows that source-to-log role binding, evidence closure, source and trace verification, temporal order, actor consistency, and the three failure-category constraints are all necessary: removing any component either loses labelled incidents or prevents actionable large-scale reports.
 
 \section*{Data Availability}
 The artifact snapshot is available at \url{https://github.com/YifanMo/DSC-guard}.
-It contains the reproducibility scripts, case configuration, semantic IR, generated K-style replay semantics, materialized replay traces, benign sample manifests, evaluation summaries, result reports, and paper tables used in this manuscript.
-Large raw RPC/explorer caches, raw receipt aggregates, source caches, and debug traces are excluded from the Git snapshot because they are large and can be regenerated by the scripts with user-provided API keys.
 
-\section*{Acknowledgments}
-Omitted for anonymity.
-
-\bibliographystyle{elsarticle-num}
+\bibliographystyle{IEEEtran}
 \bibliography{references}
 
 \end{document}

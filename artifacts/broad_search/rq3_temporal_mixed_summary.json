@@ -1,0 +1,66 @@
+{
+  "summary": "RQ3 paper-facing temporal evidence table. Counts combine six labelled cases with 34 non-seed risk sites from RQ2.",
+  "counting_unit": "temporal_evidence_site",
+  "labelled_cases": 6,
+  "nonseed_sites": 34,
+  "total_sites": 40,
+  "failure_classes": [
+    {
+      "failure_class": "feed_binding",
+      "labelled_sites": 1,
+      "nonseed_sites": 20,
+      "total_sites": 21,
+      "interval_seconds": {
+        "min": 0,
+        "median": 0,
+        "max": 41
+      },
+      "interval_human": {
+        "min": "0s",
+        "median": "0s",
+        "max": "41s"
+      }
+    },
+    {
+      "failure_class": "price_composition",
+      "labelled_sites": 3,
+      "nonseed_sites": 9,
+      "total_sites": 12,
+      "interval_seconds": {
+        "min": 0,
+        "median": 1.5,
+        "max": 63971
+      },
+      "interval_human": {
+        "min": "0s",
+        "median": "1.5s",
+        "max": "17h 46m"
+      },
+      "notes": "The non-seed count is nine sites after de-duplicating two R2 rows that share the same boundary and impact transaction."
+    },
+    {
+      "failure_class": "freshness_handling",
+      "labelled_sites": 2,
+      "nonseed_sites": 5,
+      "total_sites": 7,
+      "interval_seconds": {
+        "min": 471,
+        "median": 44525,
+        "max": 166956
+      },
+      "interval_human": {
+        "min": "7m 51s",
+        "median": "12h 22m",
+        "max": "1d 22h"
+      }
+    }
+  ],
+  "labelled_case_lead_seconds": {
+    "ploutos": 12,
+    "moonwell_cbeth": 2,
+    "moonwell_wrseth": 1,
+    "blueberry_faulty_oracle": 63971,
+    "venus_luna": 471,
+    "blizz_luna": 44525
+  }
+}

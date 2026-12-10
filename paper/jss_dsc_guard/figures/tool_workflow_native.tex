@@ -1,0 +1,120 @@
+\begingroup
+\definecolor{workflowink}{RGB}{31,41,51}
+\definecolor{workflowmuted}{RGB}{92,104,116}
+\definecolor{workflowstagefill}{RGB}{238,245,251}
+\definecolor{workflowstageborder}{RGB}{104,134,163}
+\definecolor{workflowaccent}{RGB}{47,100,135}
+\definecolor{workflowclosurefill}{RGB}{246,237,203}
+\definecolor{workflowclosureborder}{RGB}{132,115,76}
+\definecolor{workflowalertfill}{RGB}{246,220,218}
+\definecolor{workflowalertborder}{RGB}{177,86,83}
+\definecolor{workflowlinegray}{RGB}{192,202,212}
+\rmfamily
+\begin{tikzpicture}[
+  font=\rmfamily,
+  >=Latex,
+  stage/.style={
+    draw=workflowstageborder,
+    fill=workflowstagefill,
+    line width=.55pt,
+    rounded corners=2pt,
+    minimum width=2.22cm,
+    minimum height=2.75cm,
+    align=center,
+    inner sep=5pt
+  },
+  lane/.style={
+    draw=workflowlinegray,
+    fill=white,
+    dashed,
+    line width=.5pt,
+    rounded corners=2pt,
+    minimum width=1.95cm,
+    minimum height=2.75cm,
+    align=center,
+    inner sep=5pt
+  },
+  chip/.style={
+    draw=workflowlinegray,
+    fill=white,
+    line width=.45pt,
+    rounded corners=1.5pt,
+    minimum width=1.58cm,
+    minimum height=.38cm,
+    align=center,
+    inner sep=2pt,
+    font=\scriptsize
+  },
+  artifact/.style={
+    font=\scriptsize\bfseries,
+    text=workflowaccent,
+    align=center
+  },
+  title/.style={
+    font=\scriptsize\bfseries,
+    text=workflowmuted,
+    align=center
+  },
+  closure/.style={
+    draw=workflowclosureborder,
+    fill=workflowclosurefill,
+    line width=.55pt,
+    rounded corners=2pt,
+    align=center,
+    inner sep=4pt
+  }
+]
+
+\node[lane] (input) at (0,0) {};
+\node[title] at ($(input.north)+(0,-.22)$) {INPUTS};
+\node[chip] at (input.center) {Log};
+
+\node[stage] (s1) at (2.45,0) {};
+\node[stage] (s2) at (4.90,0) {};
+\node[stage] (s3) at (7.35,0) {};
+\node[stage] (s4) at (9.80,0) {};
+\node[stage] (s5) at (12.25,0) {};
+
+\foreach \nnum/\sid/\head/\body/\art/\mark in {
+  1/s1/Log Context\\Parsing/tx + contract + ABI/log context/CTX,
+  2/s2/Semantic\\Mining/roles + reads/semantic IR/IR,
+  3/s3/Log\\Binding/decoded logs/semantic logs/LOG,
+  4/s4/K-Style\\Replay/constraint cells/replay alerts/K,
+  5/s5/Localization\\Reporting/actors + reports/failure reports/OUT
+}{
+  \node[circle,fill=workflowaccent,text=white,inner sep=1.8pt,font=\scriptsize\bfseries] at ($(\sid.north west)+(.32,.04)$) {\nnum};
+  \node[text=workflowaccent,font=\scriptsize\bfseries,draw=workflowaccent!45,rounded corners=1pt,inner sep=2pt] at ($(\sid.north)+(0,-.52)$) {\mark};
+  \node[text=workflowink,font=\footnotesize\bfseries,align=center] at ($(\sid.center)+(0,.38)$) {\head};
+  \node[text=workflowmuted,font=\scriptsize,align=center,text width=1.85cm] at ($(\sid.center)+(0,-.37)$) {\body};
+  \draw[workflowstageborder!55,line width=.35pt] ($(\sid.south west)+(.18,.52)$) -- ($(\sid.south east)+(-.18,.52)$);
+  \node[artifact,text width=1.9cm] at ($(\sid.south)+(0,.25)$) {\art};
+}
+
+\node[lane] (output) at (14.70,0) {};
+\node[title] at ($(output.north)+(0,-.22)$) {OUTPUTS};
+\node[chip,draw=workflowalertborder,fill=workflowalertfill,text width=1.58cm] at ($(output.center)+(0,.28)$) {Failure\\Reports};
+\node[chip,text width=1.58cm] at ($(output.center)+(0,-.28)$) {Actor\\Localization};
+
+\draw[->,workflowaccent,line width=.65pt] (input.east) -- (s1.west);
+\draw[->,workflowaccent,line width=.65pt] (s1.east) -- (s2.west);
+\draw[->,workflowaccent,line width=.65pt] (s2.east) -- (s3.west);
+\draw[->,workflowaccent,line width=.65pt] (s3.east) -- (s4.west);
+\draw[->,workflowaccent,line width=.65pt] (s4.east) -- (s5.west);
+\draw[->,workflowaccent,line width=.65pt] (s5.east) -- (output.west);
+
+\node[closure,minimum width=16.60cm,minimum height=.95cm] (band) at (6.85,-2.45) {};
+\node[text=workflowink,font=\footnotesize\bfseries,anchor=west,align=left,text width=1.85cm] at ($(band.west)+(.25,0)$) {Evidence\\Closure};
+\foreach \x/\txt in {
+  2.75/Boundary\\Evidence,
+  5.15/Lending\\Impact,
+  7.55/Actor\\Consistency,
+  9.95/Temporal\\Order,
+  12.35/Violated\\Constraint
+}{
+  \node[draw=workflowclosureborder!65,fill=white,rounded corners=1pt,line width=.35pt,
+        minimum width=2.05cm,minimum height=.48cm,
+        font=\scriptsize\bfseries,text=workflowclosureborder,align=center] at (\x,-2.45) {\txt};
+}
+
+\end{tikzpicture}
+\endgroup

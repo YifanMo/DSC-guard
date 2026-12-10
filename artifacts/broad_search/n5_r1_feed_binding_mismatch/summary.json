@@ -1,0 +1,14 @@
+{
+  "binding_rows": 2750,
+  "by_status": {
+    "r1_binding_mismatch_needs_review": 20,
+    "r1_binding_unknown_missing_metadata": 1992,
+    "r1_binding_verified_normal_alias_or_wrapper": 707,
+    "r1_binding_wrapper_or_derivative_needs_semantics": 31
+  },
+  "mismatch_review_rows": 20,
+  "mismatch_unique_boundary_txs": 20,
+  "mismatch_unique_candidates": 20,
+  "unique_boundary_txs": 1211,
+  "unique_candidates": 1211
+}

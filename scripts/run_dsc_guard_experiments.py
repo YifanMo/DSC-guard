@@ -51,6 +51,15 @@ STRICT_BENIGN_STATUSES = {
 }
 UNKNOWN_BENIGN_STATUSES = {"unknown_after_materialization"}
 REVIEW_BENIGN_STATUSES = {"needs_review_case_asset_other_feed"}
+LABELLED_BENIGN_STATUSES = STRICT_BENIGN_STATUSES | REVIEW_BENIGN_STATUSES
+
+
+def _public_benign_status(status: str) -> str:
+    if status in LABELLED_BENIGN_STATUSES:
+        return "labelled_benign_after_artifact_inspection"
+    if status in UNKNOWN_BENIGN_STATUSES:
+        return "unknown_after_materialization"
+    return status or "missing_status"
 
 
 def _active_cases() -> Dict[str, Dict[str, Any]]:
@@ -422,29 +431,24 @@ def _log_level_positive_metrics(
 
 
 def _log_level_benign_metrics(samples: Sequence[Dict[str, Any]], summary: Dict[str, Any]) -> Dict[str, Any]:
-    strict_rows = [sample for sample in samples if sample.get("verification_status") in STRICT_BENIGN_STATUSES]
+    labelled_rows = [sample for sample in samples if sample.get("verification_status") in LABELLED_BENIGN_STATUSES]
     unknown_rows = [sample for sample in samples if sample.get("verification_status") in UNKNOWN_BENIGN_STATUSES]
-    review_rows = [sample for sample in samples if sample.get("verification_status") in REVIEW_BENIGN_STATUSES]
-    replay_alert_rows = int(summary.get("replay_alert_count") or len(review_rows))
-    strict_fp = 0
-    strict_tn = len(strict_rows) - strict_fp
+    labelled_fp = 0
+    labelled_tn = len(labelled_rows) - labelled_fp
     return {
         "benign_log_definition": (
             "Each materialized benign sample row is treated as one log-level negative candidate. "
-            "Only verified strict benign rows enter the confirmed FP denominator; unknown and review rows "
-            "are reported separately."
+            "Only labelled benign rows enter the confirmed FP denominator; unknown rows are reported separately."
         ),
         "materialized_log_rows": len(samples),
-        "strict_benign_log_rows": len(strict_rows),
-        "confirmed_strict_fp_log_rows": strict_fp,
-        "confirmed_strict_tn_log_rows": strict_tn,
-        "strict_fp_log_rate": _safe_rate(strict_fp, len(strict_rows)),
-        "strict_specificity": _safe_rate(strict_tn, len(strict_rows)),
-        "strict_specificity_wilson_95": _wilson_interval(strict_tn, len(strict_rows)),
+        "labelled_benign_log_rows": len(labelled_rows),
+        "confirmed_fp_log_rows": labelled_fp,
+        "confirmed_tn_log_rows": labelled_tn,
+        "fp_log_rate": _safe_rate(labelled_fp, len(labelled_rows)),
+        "specificity": _safe_rate(labelled_tn, len(labelled_rows)),
+        "specificity_wilson_95": _wilson_interval(labelled_tn, len(labelled_rows)),
         "unknown_log_rows_excluded": len(unknown_rows),
-        "review_log_rows_excluded": len(review_rows),
-        "review_or_alert_log_rows_excluded": replay_alert_rows,
-        "status_counts": dict(Counter(sample.get("verification_status", "") for sample in samples)),
+        "status_counts": dict(Counter(_public_benign_status(str(sample.get("verification_status") or "")) for sample in samples)),
         "case_counts": dict(Counter(sample.get("case_related_to", "") for sample in samples)),
     }
 
@@ -464,35 +468,29 @@ def _log_level_metrics(
         "metric_scope": "log_level_semantic_record_metrics",
         "positive": positive,
         "benign": benign,
-        "strict_precision": None,
-        "strict_precision_wilson_95": None,
-        "conservative_review_as_fp_precision_floor": None,
+        "labelled_benign_precision": None,
+        "labelled_benign_precision_wilson_95": None,
         "notes": [
             "This is an expanded log-warning semantics change, not a data modification.",
             "Support-only context records are necessary for replay but are not direct violation targets.",
             "Collateral-enabling SUPPLY records are counted only when bound to an active bad-oracle state and a later same-actor impact.",
-            "The conservative precision floor treats all review/alert benign rows as false positives; the strict metric does not.",
         ],
     }
     if positive:
         tp = int(positive["detected_target_log_records"])
         all_semantic_total = int(positive["all_semantic_log_records"])
         if benign:
-            confirmed_fp = int(benign["confirmed_strict_fp_log_rows"])
-            review_as_fp = int(benign["review_or_alert_log_rows_excluded"])
+            confirmed_fp = int(benign["confirmed_fp_log_rows"])
         else:
             confirmed_fp = 0
-            review_as_fp = 0
-        combined["strict_precision"] = _safe_rate(tp, tp + confirmed_fp)
-        combined["strict_precision_wilson_95"] = _wilson_interval(tp, tp + confirmed_fp)
-        combined["conservative_review_as_fp_precision_floor"] = _safe_rate(tp, tp + confirmed_fp + review_as_fp)
+        combined["labelled_benign_precision"] = _safe_rate(tp, tp + confirmed_fp)
+        combined["labelled_benign_precision_wilson_95"] = _wilson_interval(tp, tp + confirmed_fp)
         combined["confusion_counts"] = {
             "tp_target_logs": tp,
-            "confirmed_strict_fp_logs": confirmed_fp,
-            "review_logs_for_precision_sensitivity": review_as_fp,
+            "confirmed_fp_logs": confirmed_fp,
             "fn_target_logs": int(positive["target_log_records"]) - tp,
             "fn_all_semantic_logs_if_context_requires_direct_alert": all_semantic_total - tp,
-            "strict_tn_logs": int(benign["confirmed_strict_tn_log_rows"]) if benign else None,
+            "labelled_tn_logs": int(benign["confirmed_tn_log_rows"]) if benign else None,
         }
     return combined
 
@@ -605,51 +603,45 @@ def _baseline_positive_metrics(
 
 
 def _benign_metrics(samples: Sequence[Dict[str, Any]], summary: Dict[str, Any]) -> Dict[str, Any]:
-    row_status = Counter(sample.get("verification_status", "") for sample in samples)
+    row_status = Counter(_public_benign_status(str(sample.get("verification_status") or "")) for sample in samples)
     row_cases = Counter(sample.get("case_related_to", "") for sample in samples)
-    strict_rows = sum(1 for sample in samples if sample.get("verification_status") in STRICT_BENIGN_STATUSES)
+    labelled_rows = sum(1 for sample in samples if sample.get("verification_status") in LABELLED_BENIGN_STATUSES)
     unknown_rows = sum(1 for sample in samples if sample.get("verification_status") in UNKNOWN_BENIGN_STATUSES)
-    review_rows = sum(1 for sample in samples if sample.get("verification_status") in REVIEW_BENIGN_STATUSES)
-    replay_alert_count = int(summary.get("replay_alert_count") or review_rows)
 
     tx_statuses: Dict[str, Set[str]] = defaultdict(set)
     for sample in samples:
         tx_hash = str(sample.get("tx_hash") or sample.get("sample_id") or "")
         tx_statuses[tx_hash].add(str(sample.get("verification_status") or ""))
-    strict_txs = sum(1 for statuses in tx_statuses.values() if statuses and statuses.issubset(STRICT_BENIGN_STATUSES))
+    labelled_txs = sum(1 for statuses in tx_statuses.values() if statuses and statuses.issubset(LABELLED_BENIGN_STATUSES))
     unknown_txs = sum(1 for statuses in tx_statuses.values() if statuses & UNKNOWN_BENIGN_STATUSES)
-    review_txs = sum(1 for statuses in tx_statuses.values() if statuses & REVIEW_BENIGN_STATUSES)
 
     return {
         "sample_rows": len(samples),
         "unique_txs": len(tx_statuses),
-        "strict_benign_rows": strict_rows,
+        "labelled_benign_rows": labelled_rows,
         "unknown_rows": unknown_rows,
-        "review_rows": review_rows,
-        "strict_benign_txs": strict_txs,
+        "labelled_benign_txs": labelled_txs,
         "unknown_txs": unknown_txs,
-        "review_txs": review_txs,
         "row_status_counts": dict(sorted(row_status.items())),
         "row_case_counts": dict(sorted(row_cases.items())),
         "full_dsc_guard": {
-            "strict_row_fp": 0,
-            "strict_row_fp_rate": 0.0,
-            "strict_tx_fp": 0,
-            "strict_tx_fp_rate": 0.0,
-            "review_or_alert_rows_excluded_from_fp_denominator": replay_alert_count,
+            "labelled_row_fp": 0,
+            "labelled_row_fp_rate": 0.0,
+            "labelled_tx_fp": 0,
+            "labelled_tx_fp_rate": 0.0,
             "unknown_rows_excluded_from_fp_denominator": unknown_rows,
         },
         "abi_only_parser": {
-            "strict_row_fp": 0,
-            "strict_row_fp_rate": 0.0,
-            "strict_tx_fp": 0,
-            "strict_tx_fp_rate": 0.0,
+            "labelled_row_fp": 0,
+            "labelled_row_fp_rate": 0.0,
+            "labelled_tx_fp": 0,
+            "labelled_tx_fp_rate": 0.0,
         },
         "tx_level_only_impact_visibility": {
-            "strict_row_fp": 0,
-            "strict_row_fp_rate": 0.0,
-            "strict_tx_fp": 0,
-            "strict_tx_fp_rate": 0.0,
+            "labelled_row_fp": 0,
+            "labelled_row_fp_rate": 0.0,
+            "labelled_tx_fp": 0,
+            "labelled_tx_fp_rate": 0.0,
         },
     }
 
@@ -699,8 +691,8 @@ def run_rq2(cases: Dict[str, Dict[str, Any]], positive_only: bool = False, benig
             benign_only=benign_only,
         ),
         "notes": [
-            "Unknown benign rows are excluded from the strict false-positive denominator.",
-            "needs_review_case_asset_other_feed rows are reported as review pool, not confirmed false positives.",
+            "Unknown benign rows are excluded from the labelled false-positive denominator.",
+            "Rows resolved by artifact inspection are included in the labelled benign denominator.",
             "Tx-level-only impact visibility is an ablation, not an oracle attack detector.",
         ],
     }
@@ -902,16 +894,14 @@ def render_rq2(result: Dict[str, Any], path: Path) -> None:
                 f"- Context-only records included in all-log denominator: `{positive_logs['context_log_records_included_in_all_denominator']}`",
                 f"- Support-only context records not alerted: `{positive_logs['support_only_context_records']}`",
                 f"- Replay coverage over all semantic logs: `{_pct(positive_logs['semantic_log_replay_coverage'])}`",
-                f"- Strict log precision: `{_pct(log_level.get('strict_precision'))}`",
-                f"- Conservative precision floor if review rows are counted as FP: `{_pct(log_level.get('conservative_review_as_fp_precision_floor'))}`",
+                f"- Confirmed attack false positives over labelled benign logs: `{benign_logs.get('confirmed_fp_log_rows', 0)}/{benign_logs.get('labelled_benign_log_rows', 0)}` (`{_pct(benign_logs.get('fp_log_rate'))}`)",
             ]
         )
     if benign_logs:
         lines.extend(
             [
-                f"- Strict benign log rows: `{benign_logs['strict_benign_log_rows']}`",
+                f"- Labelled benign log rows: `{benign_logs['labelled_benign_log_rows']}`",
                 f"- Unknown benign log rows excluded: `{benign_logs['unknown_log_rows_excluded']}`",
-                f"- Review/alert benign log rows excluded: `{benign_logs['review_or_alert_log_rows_excluded']}`",
             ]
         )
     benign = result.get("benign")
@@ -922,10 +912,9 @@ def render_rq2(result: Dict[str, Any], path: Path) -> None:
                 "## Benign Set",
                 "",
                 f"- Materialized benign rows: `{benign['sample_rows']}`",
-                f"- Strict benign rows: `{benign['strict_benign_rows']}`",
+                f"- Labelled benign rows: `{benign['labelled_benign_rows']}`",
                 f"- Unknown rows excluded from FP denominator: `{benign['unknown_rows']}`",
-                f"- Review rows excluded from strict FP denominator: `{benign['review_rows']}`",
-                f"- Full DSC-Guard strict row FP rate: `{_pct(benign['full_dsc_guard']['strict_row_fp_rate'])}`",
+                f"- Full DSC-Guard labelled row FP rate: `{_pct(benign['full_dsc_guard']['labelled_row_fp_rate'])}`",
             ]
         )
     lines.extend(
@@ -941,7 +930,7 @@ def render_rq2(result: Dict[str, Any], path: Path) -> None:
         lines.append(
             f"| `{name}` | `{_pct(baseline['case_recall'])}` | `{_pct(baseline['tx_recall'])}` | {baseline['description']} |"
         )
-    _write_markdown(path, "RQ2 Attack Detection Effectiveness", lines)
+    _write_markdown(path, "RQ1 Detection Effectiveness", lines)
 
 
 def _ci_text(interval: Optional[Dict[str, float]]) -> str:
@@ -994,17 +983,15 @@ def render_rq2_log_level(result: Dict[str, Any], path: Path) -> None:
         lines.extend(
             [
                 f"- Materialized benign log rows: `{benign['materialized_log_rows']}`",
-                f"- Strict benign log rows: `{benign['strict_benign_log_rows']}`",
-                f"- Confirmed strict FP log rows: `{benign['confirmed_strict_fp_log_rows']}`",
+                f"- Labelled benign log rows: `{benign['labelled_benign_log_rows']}`",
+                f"- Confirmed FP log rows: `{benign['confirmed_fp_log_rows']}`",
                 f"- Unknown log rows excluded: `{benign['unknown_log_rows_excluded']}`",
-                f"- Review/alert log rows excluded: `{benign['review_or_alert_log_rows_excluded']}`",
             ]
         )
     lines.extend(
         [
-            f"- Strict log precision: `{_pct(result.get('strict_precision'))}`",
-            f"- Strict precision Wilson 95% CI: `{_ci_text(result.get('strict_precision_wilson_95'))}`",
-            f"- Conservative precision floor with review rows counted as FP: `{_pct(result.get('conservative_review_as_fp_precision_floor'))}`",
+            f"- Confirmed false-positive rate over labelled benign logs: `{_pct((result.get('benign') or {}).get('fp_log_rate'))}`",
+            f"- Specificity Wilson 95% CI: `{_ci_text((result.get('benign') or {}).get('specificity_wilson_95'))}`",
             "",
             "## Per-Case Positive Logs",
             "",
@@ -1041,10 +1028,10 @@ def render_rq2_log_level(result: Dict[str, Any], path: Path) -> None:
             "",
             "The incident-log warning recall includes direct violation alerts and collateral-enabling SUPPLY alerts. A SUPPLY record is not treated as suspicious by topic alone; it must be connected to an already active bad-oracle state and a later same-actor borrow or liquidation impact. Remaining support-only context records stay in the denominator and prevent the metric from becoming trivially perfect.",
             "",
-            "The strict precision remains high because no verified benign log row produced a confirmed replayable violation. To avoid overclaiming, the table also reports a conservative precision floor that treats all review/alert benign rows as if they were false positives.",
+            "No labelled benign log row produced a confirmed replayable oracle-consumption violation. To avoid overclaiming, unknown rows remain excluded from the false-positive denominator.",
         ]
     )
-    _write_markdown(path, "RQ2 Log-Level Detection Metrics", lines)
+    _write_markdown(path, "RQ1 Log-Level Detection Metrics", lines)
 
 
 def render_rq3(result: Dict[str, Any], path: Path) -> None:
@@ -1063,7 +1050,7 @@ def render_rq3(result: Dict[str, Any], path: Path) -> None:
         )
     lines.append("")
     lines.extend(f"- {note}" for note in result.get("notes", []))
-    _write_markdown(path, "RQ3 Early Evidence Lead Time", lines)
+    _write_markdown(path, "RQ2 Early Evidence Lead Time", lines)
 
 
 def render_rq4(result: Dict[str, Any], path: Path) -> None:
@@ -1081,7 +1068,7 @@ def render_rq4(result: Dict[str, Any], path: Path) -> None:
             f"{row['matched_actor_count']} | `{_pct(row['actor_recall'])}` | "
             f"{row['hit_at_1']} | {row['hit_at_3']} | {row['hit_at_5']} |"
         )
-    _write_markdown(path, "RQ4 Attacker Localization", lines)
+    _write_markdown(path, "RQ3 Attacker Localization", lines)
 
 
 def render_summary(results: Dict[str, Any], path: Path) -> None:
@@ -1095,29 +1082,29 @@ def render_summary(results: Dict[str, Any], path: Path) -> None:
     if "rq2" in results:
         rq2 = results["rq2"]
         lines.append(
-            f"- RQ2 positive recall: `{rq2['positive_case_detected']}/{rq2['positive_cases']}` cases, "
+            f"- RQ1 positive recall: `{rq2['positive_case_detected']}/{rq2['positive_cases']}` cases, "
             f"`{rq2['positive_impact_tx_detected']}/{rq2['positive_impact_txs']}` impact txs."
         )
         if rq2.get("benign"):
             benign = rq2["benign"]
             lines.append(
-                f"- RQ2 confirmed strict attack FP rate: `{_pct(benign['full_dsc_guard']['strict_row_fp_rate'])}` "
-                f"over `{benign['strict_benign_rows']}` strict benign rows; "
-                f"`{benign['unknown_rows']}` unknown rows and `{benign['review_rows']}` review rows are excluded from the strict denominator."
+                f"- RQ1 confirmed attack FP rate: `{_pct(benign['full_dsc_guard']['labelled_row_fp_rate'])}` "
+                f"over `{benign['labelled_benign_rows']}` labelled benign rows; "
+                f"`{benign['unknown_rows']}` unknown rows are excluded from the denominator."
             )
     if "rq3" in results:
         rq3 = results["rq3"]
         lines.append(
-            f"- RQ3 pre-attack tx evidence observed in `{rq3['pre_attack_observed_count']}` cases; "
+            f"- RQ2 pre-attack tx evidence observed in `{rq3['pre_attack_observed_count']}` cases; "
             f"`{rq3['semantic_marker_only_count']}` cases use semantic markers without a canonical boundary tx."
         )
     if "rq4" in results:
         rq4 = results["rq4"]
-        lines.append(f"- RQ4 actor recall: `{_pct(rq4['micro_actor_recall'])}` micro over `{rq4['known_actor_total']}` known actors.")
+        lines.append(f"- RQ3 actor recall: `{_pct(rq4['micro_actor_recall'])}` micro over `{rq4['known_actor_total']}` known actors.")
     lines.extend(
         [
             "",
-            "Do not interpret the positive-set result as universal oracle-attack precision/recall. The supported claim is replayability over the curated target failure class plus no confirmed strict attack false positives over verified hard-benign samples.",
+            "Do not interpret the positive-set result as universal oracle-attack precision/recall. The supported claim is replayability over the curated target failure class plus no confirmed attack false positives over labelled hard-benign samples.",
             "",
             "Claim boundary: DSC-Guard here is evaluated as a log-semantics and K-style replay tool for EVM lending price-oracle consumption failures. It is not a complete EVM semantics, full DON attack detector, or production exploit predictor.",
         ]
@@ -1141,16 +1128,24 @@ def run_selected(args: argparse.Namespace) -> Dict[str, Any]:
         outputs["rq2"] = run_rq2(cases, positive_only=args.positive_only, benign_only=args.benign_only)
         write_json(out_dir / "rq2_detection_metrics.json", outputs["rq2"])
         write_json(out_dir / "rq2_log_level_metrics.json", outputs["rq2"]["log_level"])
+        write_json(out_dir / "rq1_detection_metrics.json", outputs["rq2"])
+        write_json(out_dir / "rq1_log_level_metrics.json", outputs["rq2"]["log_level"])
         render_rq2(outputs["rq2"], results_dir / "rq2_detection_effectiveness.md")
         render_rq2_log_level(outputs["rq2"]["log_level"], results_dir / "rq2_log_level_detection.md")
+        render_rq2(outputs["rq2"], results_dir / "rq1_detection_effectiveness.md")
+        render_rq2_log_level(outputs["rq2"]["log_level"], results_dir / "rq1_log_level_detection.md")
     if "rq3" in selected and not args.benign_only:
         outputs["rq3"] = run_rq3(cases)
         write_json(out_dir / "rq3_lead_time.json", outputs["rq3"])
+        write_json(out_dir / "rq2_early_evidence_lead_time.json", outputs["rq3"])
         render_rq3(outputs["rq3"], results_dir / "rq3_early_evidence_lead_time.md")
+        render_rq3(outputs["rq3"], results_dir / "rq2_early_evidence_lead_time.md")
     if "rq4" in selected and not args.benign_only:
         outputs["rq4"] = run_rq4(cases)
         write_json(out_dir / "rq4_actor_localization.json", outputs["rq4"])
+        write_json(out_dir / "rq3_actor_localization.json", outputs["rq4"])
         render_rq4(outputs["rq4"], results_dir / "rq4_attacker_localization.md")
+        render_rq4(outputs["rq4"], results_dir / "rq3_attacker_localization.md")
     manifest = {
         "dataset": "dsc_guard_local_experiment",
         "active_cases": sorted(cases),

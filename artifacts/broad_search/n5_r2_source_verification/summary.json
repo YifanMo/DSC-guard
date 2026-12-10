@@ -1,0 +1,29 @@
+{
+  "abi_available_contracts": 139,
+  "ambiguous_rows": 34,
+  "confirmed_conversion_errors": 0,
+  "contains_api_keys": false,
+  "contains_rpc_url": false,
+  "input_rows": 752,
+  "required_contracts": 144,
+  "source_available_contracts": 139,
+  "source_fetch_status": {
+    "fetched": 144
+  },
+  "source_verified_normal_rows": 712,
+  "trace_context_counts": {
+    "ambiguous_multi_oracle_trace": 34,
+    "exact_formula_match": 544,
+    "exact_formula_match_wrapper_market": 168,
+    "requires_wrapper_or_rate_term": 6
+  },
+  "unknown_rows": 0,
+  "verdict_counts": {
+    "source_ambiguous_multi_oracle_path": 34,
+    "source_review_complex_wrapper_rate_formula": 6,
+    "source_verified_normal_exact_scaling": 538,
+    "source_verified_normal_wrapper_scaling": 168,
+    "trace_verified_normal_source_partial": 6
+  },
+  "wrapper_rate_review_rows": 6
+}

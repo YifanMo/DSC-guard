@@ -1,0 +1,21 @@
+{
+  "contains_api_keys": false,
+  "contains_rpc_url": false,
+  "feed_specific_near_no_rebound_count": 5,
+  "feed_specific_rebound_episode_count": 0,
+  "feed_specific_rebound_with_impact_count": 0,
+  "max_rebound_days": 30,
+  "metadata_complete_min_answer_count": 175,
+  "metadata_fetch_failed_count": 0,
+  "metadata_partial_missing_min_answer_count": 35,
+  "metadata_status_counts": {
+    "metadata_complete_min_answer": 175,
+    "metadata_partial_missing_min_answer": 35
+  },
+  "metadata_unresolved_count": 0,
+  "near_epsilon": 0.5,
+  "observation_count": 254,
+  "rebound_margin": 1.0,
+  "target_feed_count": 210,
+  "unresolved_missing_min_answer_rows": 33
+}

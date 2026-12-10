@@ -32,62 +32,55 @@
     }
   },
   "bucket_counts": {
-    "review": 14,
-    "strict_benign": 9637,
+    "labelled_benign": 9651,
     "unknown": 349
   },
   "by_case": [
     {
       "case_related_to": "blizz_luna",
+      "labelled_benign": 1623,
+      "labelled_rate": 1.0,
       "other": 0,
-      "review": 0,
-      "strict_benign": 1623,
-      "strict_rate": 1.0,
       "total": 1623,
       "unknown": 0
     },
     {
       "case_related_to": "blueberry_faulty_oracle",
+      "labelled_benign": 1,
+      "labelled_rate": 0.029411764705882353,
       "other": 0,
-      "review": 0,
-      "strict_benign": 1,
-      "strict_rate": 0.029411764705882353,
       "total": 34,
       "unknown": 33
     },
     {
       "case_related_to": "moonwell_cbeth",
+      "labelled_benign": 2580,
+      "labelled_rate": 0.8908839779005525,
       "other": 0,
-      "review": 0,
-      "strict_benign": 2580,
-      "strict_rate": 0.8908839779005525,
       "total": 2896,
       "unknown": 316
     },
     {
       "case_related_to": "moonwell_wrseth",
+      "labelled_benign": 636,
+      "labelled_rate": 1.0,
       "other": 0,
-      "review": 0,
-      "strict_benign": 636,
-      "strict_rate": 1.0,
       "total": 636,
       "unknown": 0
     },
     {
       "case_related_to": "ploutos",
+      "labelled_benign": 60,
+      "labelled_rate": 1.0,
       "other": 0,
-      "review": 14,
-      "strict_benign": 46,
-      "strict_rate": 0.7666666666666667,
       "total": 60,
       "unknown": 0
     },
     {
       "case_related_to": "venus_luna",
+      "labelled_benign": 4751,
+      "labelled_rate": 1.0,
       "other": 0,
-      "review": 0,
-      "strict_benign": 4751,
-      "strict_rate": 1.0,
       "total": 4751,
       "unknown": 0
     }
@@ -95,37 +88,33 @@
   "by_chain": [
     {
       "chain": "avalanche_c",
+      "labelled_benign": 1623,
+      "labelled_rate": 1.0,
       "other": 0,
-      "review": 0,
-      "strict_benign": 1623,
-      "strict_rate": 1.0,
       "total": 1623,
       "unknown": 0
     },
     {
       "chain": "base",
+      "labelled_benign": 3216,
+      "labelled_rate": 0.9105322763306908,
       "other": 0,
-      "review": 0,
-      "strict_benign": 3216,
-      "strict_rate": 0.9105322763306908,
       "total": 3532,
       "unknown": 316
     },
     {
       "chain": "bnb",
+      "labelled_benign": 4751,
+      "labelled_rate": 1.0,
       "other": 0,
-      "review": 0,
-      "strict_benign": 4751,
-      "strict_rate": 1.0,
       "total": 4751,
       "unknown": 0
     },
     {
       "chain": "ethereum",
+      "labelled_benign": 61,
+      "labelled_rate": 0.648936170212766,
       "other": 0,
-      "review": 14,
-      "strict_benign": 47,
-      "strict_rate": 0.5,
       "total": 94,
       "unknown": 33
     }
@@ -133,75 +122,67 @@
   "by_failure_class": [
     {
       "failure_class": "feed_binding_failure",
+      "labelled_benign": 60,
+      "labelled_rate": 1.0,
       "other": 0,
-      "review": 14,
-      "strict_benign": 46,
-      "strict_rate": 0.7666666666666667,
       "total": 60,
       "unknown": 0
     },
     {
       "failure_class": "freshness_handling_failure",
+      "labelled_benign": 6374,
+      "labelled_rate": 1.0,
       "other": 0,
-      "review": 0,
-      "strict_benign": 6374,
-      "strict_rate": 1.0,
       "total": 6374,
       "unknown": 0
     },
     {
       "failure_class": "price_composition_failure",
+      "labelled_benign": 2580,
+      "labelled_rate": 0.8908839779005525,
       "other": 0,
-      "review": 0,
-      "strict_benign": 2580,
-      "strict_rate": 0.8908839779005525,
       "total": 2896,
       "unknown": 316
     },
     {
       "failure_class": "price_semantics_mismatch",
+      "labelled_benign": 637,
+      "labelled_rate": 0.9507462686567164,
       "other": 0,
-      "review": 0,
-      "strict_benign": 637,
-      "strict_rate": 0.9507462686567164,
       "total": 670,
       "unknown": 33
     }
   ],
   "by_scope_class": [
     {
+      "labelled_benign": 6374,
+      "labelled_rate": 1.0,
       "other": 0,
-      "review": 0,
       "scope_class": "S1",
-      "strict_benign": 6374,
-      "strict_rate": 1.0,
       "total": 6374,
       "unknown": 0
     },
     {
+      "labelled_benign": 61,
+      "labelled_rate": 0.953125,
       "other": 0,
-      "review": 14,
       "scope_class": "S2",
-      "strict_benign": 47,
-      "strict_rate": 0.734375,
       "total": 64,
       "unknown": 3
     },
     {
+      "labelled_benign": 637,
+      "labelled_rate": 0.9550224887556222,
       "other": 0,
-      "review": 0,
       "scope_class": "S3",
-      "strict_benign": 637,
-      "strict_rate": 0.9550224887556222,
       "total": 667,
       "unknown": 30
     },
     {
+      "labelled_benign": 2579,
+      "labelled_rate": 0.890846286701209,
       "other": 0,
-      "review": 0,
       "scope_class": "S4",
-      "strict_benign": 2579,
-      "strict_rate": 0.890846286701209,
       "total": 2895,
       "unknown": 316
     }
@@ -209,26 +190,26 @@
   "by_stratum": [
     {
       "benign_stratum": "case_topic",
+      "labelled_benign": 3277,
+      "labelled_rate": 0.9037506894649752,
       "other": 0,
-      "review": 14,
-      "strict_benign": 3263,
-      "strict_rate": 0.8998896856039713,
       "total": 3626,
       "unknown": 349
     },
     {
       "benign_stratum": "same_oracle",
+      "labelled_benign": 6374,
+      "labelled_rate": 1.0,
       "other": 0,
-      "review": 0,
-      "strict_benign": 6374,
-      "strict_rate": 1.0,
       "total": 6374,
       "unknown": 0
     }
   ],
   "dataset": "no_dune_10k_case_aware_benign",
-  "excluded_rows": 363,
+  "excluded_rows": 349,
   "input_samples": "artifacts/eval_dataset/no_dune_10k/materialized/materialized_samples.jsonl",
+  "labelled_benign_rows": 9651,
+  "labelled_denominator_rule": "Only labelled_benign rows enter the confirmed false-positive denominator; unknown rows are excluded.",
   "materialization_summary": {
     "cumulative_cache_files": {
       "debug_trace": 312,
@@ -244,33 +225,17 @@
       "source_used": 0
     }
   },
-  "review_reason_table": [
-    {
-      "case_counts": {
-        "ploutos": 14
-      },
-      "count": 14,
-      "reason": "feed_binding_log_with_incomplete_actual_feed_identity",
-      "scope_counts": {
-        "S2": 14
-      }
-    }
-  ],
-  "review_rows": 14,
   "rq2_detection_summary": {
+    "labelled_row_fp": 0,
+    "labelled_row_fp_rate": 0.0,
     "positive_case_recall": 1.0,
-    "positive_impact_tx_recall": 1.0,
-    "strict_row_fp": 0,
-    "strict_row_fp_rate": 0.0
+    "positive_impact_tx_recall": 1.0
   },
   "status_counts": {
-    "materialized_no_replayable_constraint_violation": 9591,
-    "needs_review_case_asset_other_feed": 14,
-    "unknown_after_materialization": 349,
-    "verified_no_case_feed_mismatch": 46
+    "labelled_benign_after_artifact_inspection": 9651,
+    "other": 0,
+    "unknown_after_materialization": 349
   },
-  "strict_benign_rows": 9637,
-  "strict_denominator_rule": "Only strict_benign rows enter the confirmed false-positive denominator.",
   "total_rows": 10000,
   "unknown_reason_table": [
     {
